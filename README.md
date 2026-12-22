@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173/live.html> and press **Start**. Tick **Start without microphone** to type instead of talk. With a microphone, wear headphones, or the head may hear itself.
+Open <http://localhost:5173/live.html> and press **Start**. Tick **Start without microphone** to type instead of talk. You can interrupt it while it speaks. If it ever hears itself through your loudspeakers, wear headphones.
 
 The other pages need no key:
 
@@ -55,7 +55,7 @@ Measured on the longest of three recordings kept out of the fitting, as correlat
 - Lips are approximate. Across those three recordings, about 26 of 30 p, b and m sounds closed the mouth.
 - The timing model is fitted to one Gemini voice, Algieba. For another voice, refit it with `tools/bake_voice.py`.
 - The audio plays 0.15 s late, so that lips and sound meet.
-- Tested in Chrome on macOS, mostly with typed input. Talking through a microphone with loudspeakers, and very long sessions, are untested.
+- Tested in Chrome on one Mac, typed and by microphone, including interruptions and loudspeakers. Other browsers and very long sessions are untested.
 
 ## Develop
 
