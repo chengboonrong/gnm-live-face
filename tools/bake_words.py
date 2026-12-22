@@ -2,26 +2,30 @@
 
     uv run -q --no-project --with cmudict python tools/bake_words.py
 
-One line per word: the word, a space, then one letter per mouth sound (CODE).
-Diphthongs become their two mouth positions, as in film/phones.py.
+One line per word: the word, a space, then one letter per sound (CODE; words.ts reads it back).
+The unstressed "uh" is a sound of its own, AX. A ' goes before the vowel that carries the stress.
 """
 import re
 from pathlib import Path
 
 import cmudict
 
-CODE = dict(AA="a", AE="A", AH="u", AO="o", EH="e", IH="i", IY="I", UH="v", UW="U", W="w", R="r", SH="c",
-            S="s", Z="z", TH="t", DH="d", T="T", D="D", N="n", L="l", K="k", G="g", NG="G", P="p", B="b",
-            M="m", F="f", V="V")
-SPLIT = dict(OW="AO UW", AW="AA UW", AY="AA IH", EY="EH IY", OY="AO IH", ER="R", CH="SH", JH="SH", ZH="SH",
-             HH="", Y="IY")
+CODE = dict(AA="a", AE="A", AH="u", AX="x", AO="o", AW="H", AY="I", EH="e", ER="R", EY="E", IH="i", IY="y",
+            OW="O", OY="Y", UH="v", UW="U", B="b", CH="C", D="d", DH="q", F="f", G="g", HH="h", JH="j",
+            K="k", L="l", M="m", N="n", NG="N", P="p", R="r", S="s", SH="S", T="t", TH="T", V="V", W="w",
+            Y="J", Z="z", ZH="Z")
 OUT = Path(__file__).parent.parent / "web/public/words.txt"
 
-words = {}
-for word, phones in cmudict.entries():
-    if re.fullmatch(r"[a-z']+", word) and word not in words:  # the first pronunciation is the usual one
-        plain = [re.sub(r"\d", "", p) for p in phones]
-        words[word] = "".join(CODE[q] for p in plain for q in SPLIT.get(p, p).split())
-words = {w: s for w, s in words.items() if s}
-OUT.write_text("\n" + "".join(f"{w} {s}\n" for w, s in sorted(words.items())))
-print(len(words), "words,", OUT.stat().st_size // 1024, "KB")
+
+def sounds(phones):
+    """Codes of one pronunciation, given CMUdict's phones with their stress digits."""
+    return "".join(("'" if p[-1] == "1" else "") + CODE["AX" if p == "AH0" else re.sub(r"\d", "", p)] for p in phones)
+
+
+if __name__ == "__main__":
+    words = {"a": "x", "the": "qx"}  # as said in a sentence, not on their own
+    for word, phones in cmudict.entries():
+        if re.fullmatch(r"[a-z']+", word) and word not in words:  # the first pronunciation is the usual one
+            words[word] = sounds(phones)
+    OUT.write_text("\n" + "".join(f"{w} {s}\n" for w, s in sorted(words.items())))
+    print(len(words), "words,", OUT.stat().st_size // 1024, "KB")

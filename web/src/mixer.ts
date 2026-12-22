@@ -1,4 +1,4 @@
-// Expression mixer: named layers (lips now; mood / idle / blink in M4), each
+// Expression mixer: named layers (lips, life), each
 // smoothed toward its target with its own time constant, summed, clamped, and
 // written to the face once per frame. Allocation-free in update().
 
@@ -43,6 +43,6 @@ export class Mixer {
         this.out[ch] += s;
       }
     }
-    this.face.setWeights(this.out); // Face clamps to 0..1
+    this.face.setWeights(this.out); // Face clamps to 0..2
   }
 }

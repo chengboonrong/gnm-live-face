@@ -1,6 +1,6 @@
-// Hands the main thread every consecutive 10 ms of sound, and when each block ended.
+// Hands the main thread every consecutive 5 ms of sound (HOP in follow.ts), and when each block ended.
 registerProcessor('blocks', class extends AudioWorkletProcessor {
-  block = new Float32Array(Math.round(sampleRate / 100));
+  block = new Float32Array(Math.round(sampleRate / 200));
   filled = 0;
   process([[input]]) {
     for (let i = 0; i < 128; i++) {

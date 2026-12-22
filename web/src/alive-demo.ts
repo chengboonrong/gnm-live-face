@@ -1,8 +1,9 @@
 import { loadFace } from './face';
-import { createLife, type LifeState, type Mood } from './life';
+import { createLife, type LifeState } from './life';
 import { buildTimeline, sampleTimeline, type Alignment } from './lipsync/text';
 import { visemesToGnm, type VisemeValues } from './lipsync/visemes';
 import { Mixer } from './mixer';
+import type { Mood } from './mood';
 import { createStage } from './stage';
 
 const status = document.querySelector<HTMLElement>('#status')!;
@@ -52,8 +53,7 @@ async function main() {
     const clipTime = playing ? audio.currentTime : state === 'speaking' ? previewTime : -1;
     sampleTimeline(timeline, clipTime, values);
     visemesToGnm(values, lips);
-    // Use the timestamp track's articulation as a repeatable speech envelope.
-    life.update(dt, Math.min(1, lips.jaw_drop * 2));
+    life.update(dt, lips);
     mixer.update(dt);
   }
 

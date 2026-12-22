@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadFace, type Face } from './face';
-import { createLife, type LifeState, type Mood } from './life';
+import { createLife, type LifeState } from './life';
 import { samplePhones, type Phone } from './lipsync/phones';
 import { Mixer } from './mixer';
+import type { Mood } from './mood';
 
 type V3 = [number, number, number];
 interface Shot { t: number; from: V3; to: V3; at: V3; atTo?: V3; fov: number }
@@ -163,9 +164,7 @@ async function main() {
     const state: LifeState = speaking ? 'speaking' : t > 21 && t < LIVE_CUT ? 'listening' : 'idle';
     life.setState(state);
     samplePhones(phones, t + LIP_LEAD, lips);
-    // A smile stretches the corners and would flatten every round vowel; give way while the lips are round.
-    lips.lip_corner_puller_l = lips.lip_corner_puller_r -= 0.45 * lips.lip_pucker_l;
-    life.update(1 / FPS, Math.min(1, lips.jaw_drop * 2));
+    life.update(1 / FPS, lips);
     mixer.update(1 / FPS);
     const weights = face.getWeights();
     pose[frame] = [...bones.flatMap(b => b.quaternion.toArray()), ...camera.position.toArray(), ...camera.quaternion.toArray(), key.intensity, rim.intensity, rim.position.x];

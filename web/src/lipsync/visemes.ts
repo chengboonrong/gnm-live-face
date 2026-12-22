@@ -1,6 +1,7 @@
-// 15 Oculus visemes -> GNM OpenXR (FACS-named) morph recipes.
-// Both lip-sync drivers (HeadAudio from audio, lipsync-en from text timestamps)
-// produce Oculus viseme values in 0..1; this turns them into GNM weights.
+// 15 Oculus visemes -> GNM OpenXR (FACS-named) morph weights, for the drivers that only know visemes:
+// HeadAudio (sound without words) and lipsync-en (text timestamps). Values are 0..1.
+
+import { shapeOf } from './phones';
 
 export const VISEMES = [
   'sil', 'PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR', 'aa', 'E', 'I', 'O', 'U',
@@ -8,32 +9,12 @@ export const VISEMES = [
 export type Viseme = (typeof VISEMES)[number];
 export type VisemeValues = Partial<Record<Viseme, number>>;
 
-// Symmetric helper: lr('lip_pucker', 0.7) -> { lip_pucker_l: 0.7, lip_pucker_r: 0.7 }
-const lr = (base: string, v: number) => ({ [`${base}_l`]: v, [`${base}_r`]: v });
-const funnel = (v: number) => ({
-  lip_funneler_lt: v, lip_funneler_rt: v, lip_funneler_lb: v, lip_funneler_rb: v,
-});
-
-// ponytail: hand-tuned first pass against the clay viewer; retune by eye on the
-// 12 s test clip (lipsync.html). Values are per unit viseme weight.
-export const RECIPES: Record<Viseme, Record<string, number>> = {
-  sil: {},
-  // No chin_raiser_t here: on this mesh it lifts the upper lip and shows teeth through the seal.
-  PP: { ...lr('lip_pressor', 0.7), ...lr('lip_tightener', 0.25) },
-  FF: { lip_suck_lb: 0.6, lip_suck_rb: 0.6, ...lr('upper_lip_raiser', 0.25), jaw_drop: 0.08 },
-  TH: { jaw_drop: 0.15, tongue_out: 0.35, tongue_up: 0.2 },
-  DD: { jaw_drop: 0.2, tongue_up: 0.6, ...lr('lip_stretcher', 0.15) },
-  kk: { jaw_drop: 0.25, ...lr('lip_stretcher', 0.2) },
-  CH: { ...funnel(0.5), ...lr('lip_pucker', 0.2), jaw_drop: 0.15 },
-  SS: { jaw_drop: 0.08, ...lr('lip_stretcher', 0.35), tongue_up: 0.3 },
-  nn: { jaw_drop: 0.18, tongue_up: 0.7 },
-  RR: { ...funnel(0.35), ...lr('lip_pucker', 0.25), jaw_drop: 0.15 },
-  aa: { jaw_drop: 0.6, ...lr('lower_lip_depressor', 0.2) },
-  E: { jaw_drop: 0.35, ...lr('lip_stretcher', 0.35), ...lr('lip_corner_puller', 0.15) },
-  I: { jaw_drop: 0.2, ...lr('lip_stretcher', 0.45), ...lr('lip_corner_puller', 0.25) },
-  O: { jaw_drop: 0.45, ...funnel(0.6), ...lr('lip_pucker', 0.2) },
-  U: { jaw_drop: 0.15, ...lr('lip_pucker', 0.7), ...funnel(0.3) },
+/** The sound each one stands for, in the names of phones.ts. */
+export const SOUND: Record<Exclude<Viseme, 'sil'>, string> = {
+  PP: 'P', FF: 'F', TH: 'TH', DD: 'D', kk: 'K', CH: 'CH', SS: 'S', nn: 'N', RR: 'R',
+  aa: 'AA', E: 'EH', I: 'IH', O: 'OW', U: 'UW',
 };
+export const RECIPES = Object.fromEntries(VISEMES.map(v => [v, v === 'sil' ? {} : shapeOf(SOUND[v])])) as Record<Viseme, Record<string, number>>;
 
 /** Every GNM channel any recipe touches; the lips layer owns exactly these. */
 export const LIP_CHANNELS: readonly string[] = [...new Set(Object.values(RECIPES).flatMap(Object.keys))];

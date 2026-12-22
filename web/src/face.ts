@@ -6,6 +6,8 @@ type Look = 'clay' | 'porcelain';
 export interface Face {
   readonly root: THREE.Object3D;
   readonly names: readonly string[];
+  /** Skin, eyes, teeth and tongue, in the order of the file; the material's name says which. They share one skeleton. */
+  readonly parts: readonly THREE.SkinnedMesh[];
   setWeights(w: Partial<Record<string, number>>): void;
   getWeights(): Record<string, number>;
   /** Positive yaw turns toward the face's own left (viewer's right); positive pitch looks up. */
@@ -13,6 +15,14 @@ export interface Face {
   /** Same yaw/pitch convention as setGaze; positive roll tilts the top of the head to its own right. */
   setHead(yawRad: number, pitchRad: number, rollRad: number): void;
   setLook(look: Look): void;
+  /** #rrggbb, for the clay look. */
+  setColors(colors: { skin?: string; eyes?: string }): void;
+  /** How much further these morphs have to go on a head of this shape; weights are given and read as before. */
+  stretch(by: Partial<Record<string, number>>): void;
+  /** Held, the head keeps still; let go, it finds its way back to what setHead asks for. */
+  hold(on: boolean): void;
+  /** Draws a ring on the skin around this point, or takes it away. In metres and at rest: as the shape has it, before morphs and turns. */
+  mark(at?: THREE.Vector3, radius?: number): void;
 }
 
 function materialFor(name: string, look: Look) {
@@ -21,7 +31,7 @@ function materialFor(name: string, look: Look) {
     case 'left_eye':
     case 'right_eye':
       return new THREE.MeshStandardMaterial({
-        name, color: clay ? 0xe3ae89 : 0xf2f2ed, vertexColors: true, roughness: 0.22,
+        name, color: clay ? 0xe3ae89 : 0xf2f2ed, roughness: 0.22,
       });
     // Vertex shade dims diffuse only; keep highlights low so back teeth do not sparkle.
     case 'upper_teeth_and_gums':
@@ -44,18 +54,54 @@ function materialFor(name: string, look: Look) {
   }
 }
 
-// A single dark inlay on the +Z cap moves with the skinned eye.
+// Where the iris is: x and y from the middle of the eye, 1 at its rim. Kept from the head at rest, so the iris stays
+// with an eye that turns, moves or gets bigger. There is one at the back of the ball too, where nobody sees it.
 function addIris(geometry: THREE.BufferGeometry) {
   geometry.computeBoundingBox();
   const center = geometry.boundingBox!.getCenter(new THREE.Vector3());
   const position = geometry.getAttribute('position');
-  const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
-  for (let i = 0; i < position.count; i++) {
-    const r = Math.hypot(position.getX(i) - center.x, position.getY(i) - center.y);
-    const shade = position.getZ(i) > center.z && r < 0.006 ? 0.09 : 1;
-    colors.setXYZ(i, shade, shade, shade);
-  }
-  geometry.setAttribute('color', colors);
+  const iris = new THREE.BufferAttribute(new Float32Array(position.count * 2), 2);
+  for (let i = 0; i < position.count; i++) iris.setXY(i, (position.getX(i) - center.x) / 0.006, (position.getY(i) - center.y) / 0.006);
+  geometry.setAttribute('iris', iris);
+}
+
+// The iris, and the ring where the sculptor takes hold, are drawn in the shader and by where a vertex was before
+// morphs and bones moved it: so they lie on the surface whatever the face does.
+function drawIris(material: THREE.Material, color: THREE.IUniform<THREE.Color>) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.irisColor = color;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 iris;\nvarying vec2 vIris;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIris = iris;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 irisColor;\nvarying vec2 vIris;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float r = length(vIris);
+        vec3 dark = 0.09 * diffuse; // The inlay it woke up with: no iris is darker, and the darkest looks just like it.
+        vec3 tint = max(irisColor * (0.65 - 0.25 * vIris.y), dark); // the lid keeps light from the upper half
+        vec3 pupil = dark * min(1.0, luminance(dark) / luminance(tint));
+        tint = mix(tint, pupil, 0.6 * smoothstep(0.72, 0.94, r));
+        tint = mix(pupil, tint, smoothstep(0.36, 0.44, r));
+        diffuseColor.rgb = mix(tint, diffuse, clamp((r - 0.917) / 0.166, 0.0, 1.0));`);
+  };
+}
+function drawRing(material: THREE.Material, ring: THREE.IUniform<THREE.Vector4>) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.ring = ring;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 ring; // its middle and radius\nvarying vec3 vRest;')
+      .replace('#include <opaque_fragment>', `
+        if (ring.w > 0.0) {
+          float off = distance(vRest, ring.xyz) - ring.w;
+          // Pale on dark clay and dark on pale clay.
+          vec3 ink = luminance(diffuseColor.rgb) < 0.4 ? mix(outgoingLight, vec3(1.0, 0.92, 0.84), 0.5) : 0.3 * outgoingLight;
+          outgoingLight = mix(ink, outgoingLight, smoothstep(0.6, 1.6, abs(off) / fwidth(off)));
+        }
+        #include <opaque_fragment>`);
+  };
 }
 
 // Nothing else blocks light inside the mouth, so bake the falloff per vertex:
@@ -103,13 +149,20 @@ export async function loadFace(url: string): Promise<Face> {
   const dictionary = meshes[0].morphTargetDictionary!;
   const names = Object.keys(dictionary).sort((a, b) => dictionary[a] - dictionary[b]);
   const influences = meshes.map(mesh => mesh.morphTargetInfluences!);
+  const asked = names.map(() => 0), further = names.map(() => 1);
   const head = skeleton.getBoneByName('head')!;
   const eyes = [skeleton.getBoneByName('left_eye')!, skeleton.getBoneByName('right_eye')!];
+  const ring = { value: new THREE.Vector4() }, irisColor = { value: new THREE.Color(0) };
   const parts = meshes.map(mesh => {
-    const { name } = mesh.material as THREE.Material;
-    if (name.endsWith('_eye')) addIris(mesh.geometry);
+    const { name } = mesh.material as THREE.Material, eye = name.endsWith('_eye');
+    if (eye) addIris(mesh.geometry);
     else addMouthShade(mesh.geometry, name === 'skin');
-    return { mesh, clay: materialFor(name, 'clay'), porcelain: materialFor(name, 'porcelain') };
+    const looks = { clay: materialFor(name, 'clay'), porcelain: materialFor(name, 'porcelain') };
+    for (const material of Object.values(looks)) {
+      if (eye) drawIris(material, irisColor);
+      else if (name === 'skin') drawRing(material, ring);
+    }
+    return { mesh, ...looks };
   });
 
   function setLook(look: Look) {
@@ -117,12 +170,33 @@ export async function loadFace(url: string): Promise<Face> {
   }
   setLook('clay');
 
+  function write(index: number) {
+    for (const target of influences) target[index] = asked[index] * further[index];
+  }
+
+  const turn = new THREE.Quaternion(), heldAt = new THREE.Quaternion(), angles = new THREE.Euler();
+  let held = false, letGo = -Infinity;
+
   return {
     root,
     names,
+    parts: meshes,
     setLook,
+    setColors({ skin, eyes }) {
+      if (skin) parts.find(p => p.clay.name === 'skin')!.clay.color.set(skin);
+      if (eyes) irisColor.value.set(eyes);
+    },
+    stretch(by) {
+      for (const name in by) {
+        further[dictionary[name]] = by[name]!;
+        write(dictionary[name]);
+      }
+    },
+    mark(at, radius = 0) {
+      ring.value.set(at?.x ?? 0, at?.y ?? 0, at?.z ?? 0, radius);
+    },
     // Called every frame by the mixer: no allocation, validate all keys before writing any,
-    // undefined = leave unchanged, NaN = 0.
+    // undefined = leave unchanged, NaN = 0. Over 1 only moves further: the morphs are linear.
     setWeights(w) {
       for (const name in w) {
         if (!Object.hasOwn(dictionary, name)) throw new Error(`Unknown morph: ${name}`);
@@ -130,13 +204,13 @@ export async function loadFace(url: string): Promise<Face> {
       for (const name in w) {
         const value = w[name];
         if (value === undefined) continue;
-        const weight = THREE.MathUtils.clamp(value || 0, 0, 1);
         const index = dictionary[name];
-        for (const target of influences) target[index] = weight;
+        asked[index] = THREE.MathUtils.clamp(value || 0, 0, 2);
+        write(index);
       }
     },
     getWeights() {
-      return Object.fromEntries(names.map((name, i) => [name, influences[0][i]]));
+      return Object.fromEntries(names.map((name, i) => [name, asked[i]]));
     },
     setGaze(yawRad, pitchRad) {
       const yaw = THREE.MathUtils.clamp(finite(yawRad), -0.6, 0.6);
@@ -145,7 +219,14 @@ export async function loadFace(url: string): Promise<Face> {
       for (const eye of eyes) eye.rotation.set(-pitch, yaw, 0, 'YXZ');
     },
     setHead(yawRad, pitchRad, rollRad) {
-      head.rotation.set(-finite(pitchRad), finite(yawRad), finite(rollRad), 'YXZ');
+      if (held) return;
+      turn.setFromEuler(angles.set(-finite(pitchRad), finite(yawRad), finite(rollRad), 'YXZ'));
+      head.quaternion.slerpQuaternions(heldAt, turn, THREE.MathUtils.smoothstep(performance.now() - letGo, 0, 500));
+    },
+    hold(on) {
+      if (held && !on) letGo = performance.now();
+      held = on;
+      heldAt.copy(head.quaternion);
     },
   };
 }

@@ -4,9 +4,9 @@ The MIT licence in `LICENSE` covers this project's own code. These parts belong 
 
 ## In this repository
 
-### GNM Head v4: `web/public/gnm_head.glb`
-Google LLC, Apache License 2.0 (`LICENSES/Apache-2.0.txt`). Source: [google/gnm](https://github.com/google/gnm), model data [google/gnm-v4](https://huggingface.co/google/gnm-v4).
-Modified: `tools/bake_glb.py` converts the OpenXR head to glTF with 68 morph targets and a four-joint skin. Pose correctives are left out.
+### GNM Head: `web/public/gnm_head.glb`, `web/public/faces.json`, `faces.bin`, `faces/` and `hair/`
+Google LLC, Apache License 2.0 (`LICENSES/Apache-2.0.txt`). Source: [google/gnm](https://github.com/google/gnm), model data [google/gnm-v4](https://huggingface.co/google/gnm-v4), and for the head shapes [google/gnm-v3](https://huggingface.co/google/gnm-v3).
+Modified: `tools/bake_glb.py` converts the OpenXR head to glTF with 68 morph targets and a four-joint skin. Pose correctives are left out. `tools/bake_faces.py` makes other head shapes and sliders from the statistics in version 3, and `tools/bake_hair.py` models hair and eyebrows on the head's surface. The small pictures in `faces/` and `hair/` show the results.
 This project is not affiliated with or endorsed by Google.
 
 ### Test clip: `web/public/test/speech.wav`
@@ -87,4 +87,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - [Cinetic](https://github.com/Leonxlnx/cinetic), MIT
 - wav2vec 2.0 `WAV2VEC2_ASR_BASE_960H` through torchaudio
-- Live conversation: Google Gemini Live, voice Algieba, under Google's API terms. `web/src/lipsync/voice-model.json` holds average loudness figures measured from that voice; it contains no audio.
+- Live conversation: Google Gemini Live, voice Algieba, under Google's API terms
+
+## The voices
+
+All voices are AI-generated. `web/public/voices/` holds one short sample of each: preset voices of Google's Gemini API and of OpenAI's GPT-Live, saying a sentence written for this project. They are published under the terms of those services, not under the MIT licence of the code. `web/src/lipsync/voices/` holds average loudness figures measured from the same voices, and no audio.

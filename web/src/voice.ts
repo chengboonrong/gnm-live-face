@@ -1,23 +1,34 @@
+import { CLAY } from './character';
 import { createAudioLipsync, type AudioLipsync } from './lipsync/audio';
+import { MOODS, type Mood } from './mood';
+import { VOICES, type VoiceOption } from './voices';
 
 export type VoiceState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 export interface VoiceEvents {
   onState?(s: VoiceState): void;
-  onMood?(mood: 'neutral' | 'curious' | 'amused' | 'surprised', intensity: number): void;
+  onMood?(mood: Mood, intensity: number): void;
   onTranscript?(source: 'user' | 'model', text: string, final: boolean): void;
   onInterrupted?(): void;
   onError?(message: string): void;
 }
 
 export interface VoiceSession {
-  /** GNM weights for the mouth right now, written into `out`. */
-  mouth(out: Record<string, number>): void;
+  /** What is heard and how the mouth goes with it; there from when the audio is ready until Stop. */
+  readonly lips: AudioLipsync | undefined;
   readonly remote: MediaStream;
   update(dtMs: number): void;
   sendText(text: string): void;
   setMuted(muted: boolean): void;
   stop(): Promise<void>;
 }
+
+export interface VoiceOptions {
+  mic?: boolean;
+  /** One of voices.ts; the service's own default without it. */
+  voice?: VoiceOption;
+}
+
+export const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
 type Frame = Record<string, unknown>;
 const isObject = (value: unknown): value is Frame =>
@@ -35,15 +46,16 @@ function decode(data: unknown): Frame[] {
 function applyMood(args: unknown, events: VoiceEvents) {
   if (!isObject(args)) return false;
   const { mood, intensity } = args;
-  if (mood !== 'neutral' && mood !== 'curious' && mood !== 'amused' && mood !== 'surprised') return false;
+  if (!MOODS.includes(mood as Mood)) return false;
   if (typeof intensity !== 'number' || !Number.isFinite(intensity)) return false;
-  events.onMood?.(mood, Math.max(0, Math.min(1, intensity)));
+  events.onMood?.(mood as Mood, Math.max(0, Math.min(1, intensity)));
   return true;
 }
 
 // Resolve with the controls immediately. Permission and signaling can still be
 // pending; onState reports readiness and onError reports startup failures.
-export async function startVoice(ctx: AudioContext, events: VoiceEvents, options: { mic?: boolean } = {}): Promise<VoiceSession> {
+export async function startVoice(ctx: AudioContext, events: VoiceEvents, options: VoiceOptions = {}): Promise<VoiceSession> {
+  const { voice = VOICES.gemini.find(v => v.id === CLAY.voice.gemini)! } = options;
   const remote = new MediaStream();
   const abort = new AbortController();
   const { signal } = abort;
@@ -53,7 +65,6 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
   let muted = false;
   let lips: AudioLipsync | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
-  let delay: DelayNode | undefined;
   let interrupted = false;
   let state: VoiceState = 'idle';
   let peer: RTCPeerConnection | undefined;
@@ -69,22 +80,9 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
     events.onState?.(state);
   }
 
-  function silence() {
-    // Disconnect the output too: a DelayNode retains already buffered samples.
-    if (delay) {
-      source?.disconnect(delay);
-      delay.disconnect();
-      delay = undefined;
-    }
-    lips?.reset();
-  }
-
   function play() {
     interrupted = false;
-    if (!source || !lips || delay) return;
-    delay = ctx.createDelay();
-    delay.delayTime.value = Math.max(0, lips.latencySec - (ctx.outputLatency || 0));
-    source.connect(delay).connect(ctx.destination);
+    lips?.play();
   }
 
   // A reply cut off by an interruption or reconnection never gets its own stop event.
@@ -103,7 +101,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
     }
     old?.close();
     oldPeer?.close();
-    silence();
+    lips?.silence();
     source?.disconnect();
     source = undefined;
     audio.pause();
@@ -208,7 +206,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
       }
       case 'output.interrupted':
         interrupted = true;
-        silence();
+        lips?.silence();
         closeTranscripts();
         setState('listening');
         events.onInterrupted?.();
@@ -300,7 +298,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
     try {
       await ctx.resume();
       if (signal.aborted) return;
-      const driver = await createAudioLipsync(ctx);
+      const driver = await createAudioLipsync(ctx, voice.model());
       if (signal.aborted) return driver.close();
       lips = driver;
     } catch {
@@ -308,9 +306,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
     }
     if (options.mic !== false) {
       try {
-        mic = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+        mic = await navigator.mediaDevices.getUserMedia(MIC);
         // getUserMedia cannot be aborted, even when the prompt outlives Stop.
         if (signal.aborted) return mic.getTracks().forEach(track => track.stop());
         for (const track of mic.getAudioTracks()) {
@@ -322,7 +318,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
       }
     }
     try {
-      const response = await fetch('/api/live-session', {
+      const response = await fetch(`/api/live-session?voice=${voice.id}`, {
         method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
       });
       if (response.status === 503) return fail('Gemini API key is missing on the server.');
@@ -338,10 +334,7 @@ export async function startVoice(ctx: AudioContext, events: VoiceEvents, options
   void start();
   return {
     remote, sendText,
-    mouth(out) {
-      if (source && lips && !interrupted) lips.mouth(out);
-      else for (const ch in out) out[ch] = 0;
-    },
+    get lips() { return signal.aborted ? undefined : lips; },
     async stop() { finish(true); },
     setMuted(value) {
       muted = value;

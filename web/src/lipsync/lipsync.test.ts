@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { PHONE_CHANNELS } from './phones';
 import { buildTimeline, sampleTimeline, type Alignment } from './text';
 import { LIP_CHANNELS, openByLevel, RECIPES, VISEMES, visemesToGnm, type VisemeValues } from './visemes';
 
@@ -23,6 +24,7 @@ test('every recipe channel is a real GNM morph and values stay in 0..1', () => {
     for (const ch of LIP_CHANNELS) expect(out[ch]).toBeGreaterThanOrEqual(0), expect(out[ch]).toBeLessThanOrEqual(1);
   }
   expect(RECIPES.sil).toEqual({});
+  for (const ch of LIP_CHANNELS) expect(PHONE_CHANNELS).toContain(ch); // audio.ts clears these when it switches to visemes
 });
 
 test('closures seal the jaw even while a vowel is still fading out', () => {

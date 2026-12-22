@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createAudioLipsync } from './lipsync/audio';
 import { startVoice, type VoiceEvents } from './voice';
+import { VOICES } from './voices';
 
 vi.mock('./lipsync/audio', () => ({ createAudioLipsync: vi.fn() }));
 
@@ -61,15 +62,15 @@ function node() {
 const mic = new Stream();
 const getUserMedia = vi.fn(async () => mic);
 const fetchFake = vi.fn(async (url: string | URL, _init: RequestInit) => {
-  return Response.json(url === '/api/live-session'
+  return Response.json(String(url).startsWith('/api/live-session?')
     ? { interactionId: 'test', authToken: 'auth_tokens/test' }
     : { answer_sdp: 'answer' });
 });
 const ctx = {
   resume: vi.fn(), outputLatency: 0.02, destination: {},
-  createMediaStreamSource: vi.fn(node), createDelay: vi.fn(node),
+  createMediaStreamSource: vi.fn(node),
 };
-const driver = { node: node(), latencySec: 0.12, mouth: vi.fn((out: Record<string, number>) => { out.jaw_drop = 0.8; }), say: vi.fn(), finish: vi.fn(), update: vi.fn(), reset: vi.fn(), close: vi.fn() };
+const driver = { node: node(), play: vi.fn(), silence: vi.fn(), say: vi.fn(), finish: vi.fn(), update: vi.fn(), close: vi.fn() };
 const events = {
   onState: vi.fn(), onError: vi.fn(), onMood: vi.fn(), onTranscript: vi.fn(), onInterrupted: vi.fn(),
 } satisfies VoiceEvents;
@@ -92,12 +93,6 @@ afterEach(() => {
 
 function start(useMic = false) {
   return startVoice(ctx as unknown as AudioContext, events, { mic: useMic });
-}
-
-function jaw(session: Awaited<ReturnType<typeof start>>) {
-  const out = { jaw_drop: 0.5 };
-  session.mouth(out);
-  return out.jaw_drop;
 }
 
 async function connected(index = 0) {
@@ -182,37 +177,29 @@ test('gives the lips the words of the reply, once each, and says when it is over
   await session.stop();
 });
 
-test('interruption drops the delay immediately, shuts the mouth and restores the next turn', async () => {
+test('interruption silences the voice at once and the next reply is heard again', async () => {
   const session = await start();
   const { dc } = await connected();
   const source = ctx.createMediaStreamSource.mock.results[0].value;
-  const delay = ctx.createDelay.mock.results[0].value;
   expect(source.connect).toHaveBeenCalledWith(driver.node);
-  expect(delay.delayTime.value).toBeCloseTo(0.1);
-  expect(delay.connect).toHaveBeenCalledWith(ctx.destination);
-  session.update(16);
-  expect(jaw(session)).toBe(0.8);
+  expect(driver.play).toHaveBeenCalledOnce();
+  expect(session.lips).toBe(driver);
   dc.emit('output.transcript.start', { transcript_id: 'old', source: 'model' });
   dc.emit('output.transcript.delta', { transcript_id: 'old', text: 'Cut o' });
   dc.emit('output.interrupted');
-  expect(driver.reset).toHaveBeenCalled();
+  expect(driver.silence).toHaveBeenCalledOnce();
   expect(events.onTranscript).toHaveBeenLastCalledWith('model', 'Cut o', true);
-  expect(delay.disconnect).toHaveBeenCalled();
-  expect(source.disconnect).toHaveBeenCalledWith(delay);
   expect(events.onInterrupted).toHaveBeenCalledOnce();
-  expect(jaw(session)).toBe(0);
+  driver.play.mockClear();
   session.update(16);
-  expect(jaw(session)).toBe(0);
+  expect(driver.update).toHaveBeenLastCalledWith(16); // what the loudspeaker still holds is still mouthed
   dc.emit('interaction.status_update', { status: 'in_progress' });
-  expect(ctx.createDelay).toHaveBeenCalledTimes(1); // only new model output reopens the sound
+  expect(driver.play).not.toHaveBeenCalled(); // only new model output reopens the sound
   dc.emit('output.transcript.start', { transcript_id: 'next', source: 'model' });
-  expect(ctx.createDelay).toHaveBeenCalledTimes(2);
-  expect(ctx.createDelay.mock.results[1].value.connect).toHaveBeenCalledWith(ctx.destination);
-  session.update(16);
-  expect(jaw(session)).toBe(0.8);
+  expect(driver.play).toHaveBeenCalled();
   await session.stop();
   expect(driver.close).toHaveBeenCalledOnce();
-  expect(jaw(session)).toBe(0);
+  expect(session.lips).toBeUndefined();
 });
 
 test('reconnects with the same muted microphone and credentials, releases on drop', async () => {
@@ -311,4 +298,15 @@ test('typing while the model speaks does not change the state', async () => {
   expect(events.onState).not.toHaveBeenCalled();
   expect(dc.sent).toHaveLength(1);
   await session.stop();
+});
+
+test('asks for the chosen voice, and follows it with its own lip model', async () => {
+  const model = vi.fn(async () => 'the model of Kore' as never);
+  await startVoice(ctx as unknown as AudioContext, events, { mic: false, voice: { ...VOICES.gemini[0], model } });
+  await connected();
+  expect(fetchFake.mock.calls[0][0]).toBe('/api/live-session?voice=Kore');
+  expect(await vi.mocked(createAudioLipsync).mock.calls[0][1]).toBe('the model of Kore');
+  await start(); // without a choice
+  await connected(1);
+  expect(fetchFake.mock.calls.map(c => c[0])).toContain('/api/live-session?voice=Algieba');
 });

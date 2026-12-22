@@ -1,16 +1,9 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, test, vi } from 'vitest';
-import { loadFace } from './face';
+import { readFace } from './face.fixture';
 
 test('drives the six GNM meshes and both eye bones from the baked GLB', async () => {
-  const { readFileSync } = await vi.importActual<{ readFileSync(path: string): Uint8Array }>('node:fs');
-  // Replace only URL transport. parseAsync calls the real GLTFLoader.parse.
-  using loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync')
-    .mockImplementation(function (this: GLTFLoader, url) {
-      return this.parseAsync(new Uint8Array(readFileSync(url)).buffer, '');
-    });
-  const face = await loadFace('public/gnm_head.glb');
+  const face = await readFace();
   expect(face.names).toHaveLength(68);
   const meshes: THREE.SkinnedMesh[] = [];
   face.root.traverse(node => {
@@ -23,8 +16,8 @@ test('drives the six GNM meshes and both eye bones from the baked GLB', async ()
     const index = mesh.morphTargetDictionary!.jaw_drop;
     expect(mesh.morphTargetInfluences![index]).toBe(1);
   }
-  face.setWeights({ tongue_out: 2, lip_pucker_l: -1 });
-  expect(face.getWeights()).toMatchObject({ jaw_drop: 1, tongue_out: 1, lip_pucker_l: 0 });
+  face.setWeights({ tongue_out: 3, lip_pucker_l: -1 });
+  expect(face.getWeights()).toMatchObject({ jaw_drop: 1, tongue_out: 2, lip_pucker_l: 0 });
   expect(() => face.setWeights({ missing: 1 })).toThrow(/missing/);
   expect(() => face.setWeights({ jaw_drop: 0.2, missing: 1 })).toThrow(/missing/);
   expect(face.getWeights().jaw_drop).toBe(1); // nothing applied when any key is unknown
@@ -59,4 +52,55 @@ test('drives the six GNM meshes and both eye bones from the baked GLB', async ()
   face.setLook('clay');
   expect(skin.material).toBeInstanceOf(THREE.MeshStandardMaterial);
   expect(skin.material).not.toBeInstanceOf(THREE.MeshPhysicalMaterial);
+});
+
+test('stretches morphs for another shape without telling whoever sets them', async () => {
+  const face = await readFace(), { morphTargetDictionary, morphTargetInfluences } = face.parts[0];
+  const real = () => morphTargetInfluences![morphTargetDictionary!.eyes_closed_l];
+  face.setWeights({ eyes_closed_l: 0.5 });
+  face.stretch({ eyes_closed_l: 1.2 });
+  expect(real()).toBeCloseTo(0.6, 6); // at once, not only from the next frame on
+  expect(face.getWeights().eyes_closed_l).toBe(0.5);
+  face.setWeights({ eyes_closed_l: 1 });
+  expect(real()).toBeCloseTo(1.2, 6);
+  expect(face.getWeights().eyes_closed_l).toBe(1);
+});
+
+test('keeps the head still while it is held, and eases back when it is let go', async () => {
+  const face = await readFace(), { quaternion } = face.parts[0].skeleton.getBoneByName('head')!;
+  using clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const turned = (yaw: number) => quaternion.angleTo(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)));
+  face.setHead(0.2, 0, 0);
+  expect(turned(0.2)).toBeCloseTo(0, 6);
+  face.hold(true);
+  face.setHead(-0.3, 0, 0);
+  expect(turned(0.2)).toBeCloseTo(0, 6);
+  face.hold(false);
+  face.setHead(-0.3, 0, 0);
+  expect(turned(0.2)).toBeCloseTo(0, 6); // no jump
+  clock.mockReturnValue(1250);
+  face.setHead(-0.3, 0, 0);
+  expect(turned(-0.05)).toBeCloseTo(0, 6); // half way
+  clock.mockReturnValue(1500);
+  face.setHead(-0.3, 0, 0);
+  expect(turned(-0.3)).toBeCloseTo(0, 6);
+});
+
+test('knows where the iris is: 12 mm across, in the middle of each eye', async () => {
+  const face = await readFace();
+  for (const name of ['left_eye', 'right_eye']) {
+    const { geometry } = face.parts.find(p => (p.material as THREE.Material).name === name)!, { position, iris } = geometry.attributes;
+    const { x, y } = new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute).getCenter(new THREE.Vector3());
+    // All along the edges: what is drawn between two vertices is between their places on the iris.
+    const at = (of: typeof iris, k: number, s: number) => new THREE.Vector2().fromBufferAttribute(of as THREE.BufferAttribute, geometry.index!.getX(k))
+      .lerp(new THREE.Vector2().fromBufferAttribute(of as THREE.BufferAttribute, geometry.index!.getX(k % 3 < 2 ? k + 1 : k - 2)), s);
+    let inside = 0, wrong = 0;
+    for (let k = 0; k < geometry.index!.count; k++) for (let s = 0; s < 1; s += 0.1) {
+      const off = at(position, k, s).distanceTo(new THREE.Vector2(x, y)) / 0.006, is = at(iris, k, s).length();
+      if (off < 0.99) inside++;
+      if (off < 0.99 ? is >= 1 : off > 1.01 && is < 1) wrong++;
+    }
+    expect(inside).toBeGreaterThan(1000);
+    expect(wrong).toBe(0);
+  }
 });
