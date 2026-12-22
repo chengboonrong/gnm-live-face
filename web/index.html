@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GNM Head Viewer</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas aria-label="Interactive GNM head"></canvas>
+    <header>
+      <svg width="30" height="30" viewBox="-16 -16 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <circle r="14"/><ellipse rx="7" ry="14"/><ellipse rx="14" ry="6"/>
+      </svg>
+      GNM Head <output id="fps"></output>
+    </header>
+    <div role="status">Loading head…</div>
+    <footer>Drag to orbit <span>Scroll to zoom</span> Right-drag to pan</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

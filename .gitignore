@@ -1,0 +1,9 @@
+.venv/
+/vendor/
+out/
+__pycache__/
+research/agy.log
+.env
+.env.*
+!.env.example
+web/public/film/

@@ -1,0 +1,71 @@
+body {
+  margin: 0;
+  color: #383630;
+  background: radial-gradient(ellipse at 40% 38%, #faf7f0, #d8d5ce);
+  font: 14px system-ui, sans-serif;
+}
+canvas { display: block; cursor: grab; }
+canvas:active { cursor: grabbing; }
+header, footer, [role=status] { position: fixed; pointer-events: none; }
+header {
+  top: 24px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+}
+header svg { color: #a65333; transform: rotate(-25deg); }
+#fps {
+  border-left: 1px solid #38363040;
+  padding-left: 14px;
+  margin-left: 4px;
+  font: 12px ui-monospace, monospace;
+  letter-spacing: normal;
+}
+#fps:empty { display: none; }
+[role=status] { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+footer { bottom: 24px; left: 28px; color: #605d56; font-size: 12px; }
+footer span { margin: 0 12px; padding: 0 12px; border-inline: 1px solid #38363040; }
+
+.lil-gui.root.autoPlace {
+  top: 20px;
+  right: 20px;
+  width: min(320px, 100vw - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow: hidden;
+  border: 1px solid #38363022;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px #48352012;
+}
+.lil-gui.root, .lil-gui.root .lil-gui {
+  --background-color: #fcfbf8;
+  --title-background-color: #f5f3ee;
+  --title-text-color: #302e29;
+  --text-color: #464139;
+  --widget-color: #ebe8e1;
+  --hover-color: #e2ddd4;
+  --focus-color: #d8d2c8;
+  --number-color: #ac5230;
+  --font-size: 12px;
+  --widget-height: 24px;
+  --widget-border-radius: 5px;
+  --padding: 12px;
+  --spacing: 6px;
+  --name-width: 48%;
+  --slider-input-min-width: 38px;
+}
+.lil-gui.root .title { height: 37px; line-height: 37px; }
+.lil-gui.root > .title { height: 44px; line-height: 44px; font-size: 14px; }
+.lil-gui.root .controller.number .slider {
+  border-block: 8px solid var(--background-color);
+}
+.lil-gui.root .controller.number .fill { background: #d9a389; }
+.lil-gui.root .controller.number input { text-align: center; padding: 0; }
+@media (max-width: 759px) {
+  .lil-gui.root.autoPlace { top: auto; bottom: 16px; right: 50%; transform: translateX(50%); max-height: 45dvh; }
+  header { top: 16px; left: 16px; }
+  footer { display: none; }
+}

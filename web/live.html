@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GNM Live Voice</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      .controls {
+        position: fixed; right: 24px; top: 24px; width: min(300px, 100vw - 32px);
+        display: grid; gap: 12px; max-height: calc(100dvh - 48px);
+      }
+      .row { display: flex; align-items: center; gap: 8px; }
+      button, input[type=text] {
+        color: inherit; font: inherit; padding: 9px 12px; background: #fffdf8;
+        border-radius: 8px; border: 1px solid #38363033;
+      }
+      input[type=text] { flex: 1; min-width: 0; }
+      input[type=checkbox] { accent-color: #a65333; }
+      button:enabled { cursor: pointer; }
+      button:enabled:hover { border-color: #a65333; }
+      button:disabled, input:disabled { opacity: 0.55; }
+      #toggle { background: #a65333; color: #fffdf8; min-width: 84px; }
+      #state { margin-left: auto; font: 13px ui-monospace, monospace; }
+      #error { color: #8c361c; }
+      #transcript {
+        overflow: auto; overflow-wrap: anywhere; max-height: 46dvh; line-height: 1.5;
+        background: #fffdf8de; border-radius: 8px; padding: 12px;
+      }
+      #transcript p { margin: 0; }
+      #transcript p + p { margin-top: 10px; }
+      #transcript:empty, #error:empty { display: none; }
+      @media (max-width: 759px) {
+        .controls { top: auto; bottom: 16px; right: 16px; gap: 8px; }
+        #transcript { max-height: 16dvh; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="Talking clay head"></canvas>
+    <header>GNM Live Voice <output id="fps"></output></header>
+    <section class="controls" aria-label="Voice session">
+      <div class="row">
+        <button id="toggle" disabled>Start</button>
+        <button id="mute" disabled>Mute</button>
+        <output id="state">Loading…</output>
+      </div>
+      <label><input type="checkbox" id="text-only" /> Start without microphone</label>
+      <output id="error" role="alert"></output>
+      <div id="transcript" aria-label="Transcript" role="log"></div>
+      <form class="row">
+        <input type="text" aria-label="Message" placeholder="Type a message…" maxlength="2000" required disabled />
+        <button disabled>Send</button>
+      </form>
+    </section>
+    <script type="module" src="/src/live.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GNM Lip Sync Check</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      .controls { position: fixed; right: 24px; top: 24px; display: grid; gap: 8px; width: 260px; }
+      .controls button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #38363033; background: #fffdf8; cursor: pointer; }
+      .controls output { font: 12px ui-monospace, monospace; }
+      #viseme { font-size: 28px; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="GNM head lip sync"></canvas>
+    <header>GNM Lip Sync <output id="fps"></output></header>
+    <div class="controls">
+      <button data-mode="text">Play: text timestamps</button>
+      <button data-mode="audio">Play: audio (HeadAudio)</button>
+      <output id="viseme" aria-live="off">sil</output>
+      <output id="status" aria-live="polite">Loading…</output>
+    </div>
+    <script type="module" src="/src/lipsync-demo.ts"></script>
+  </body>
+</html>

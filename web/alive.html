@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GNM Life Check</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      .controls { position: fixed; right: 24px; top: 24px; display: grid; gap: 12px; width: 240px; }
+      fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; border: 0; }
+      legend { padding: 0 0 6px; font-weight: 600; }
+      button { font: inherit; color: inherit; padding: 8px; border-radius: 8px; border: 1px solid #38363033; background: #fffdf8; cursor: pointer; }
+      button:hover { border-color: #a65333; }
+      button[aria-pressed="true"] { color: white; background: #a65333; }
+      #status { font: 12px ui-monospace, monospace; }
+      @media (max-width: 759px) {
+        .controls { inset: auto 12px 12px; width: auto; gap: 6px; }
+        fieldset { grid-template-columns: repeat(4, 1fr); }
+        button { padding: 6px 0; font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="Animated GNM head"></canvas>
+    <header>GNM Life <output id="fps"></output></header>
+    <div class="controls">
+      <fieldset>
+        <legend>Mood</legend>
+        <button data-mood="neutral">Neutral</button>
+        <button data-mood="curious">Curious</button>
+        <button data-mood="amused">Amused</button>
+        <button data-mood="surprised">Surprised</button>
+      </fieldset>
+      <fieldset>
+        <legend>State</legend>
+        <button data-state="idle">Idle</button>
+        <button data-state="listening">Listening</button>
+        <button data-state="thinking">Thinking</button>
+        <button data-state="speaking">Speaking</button>
+      </fieldset>
+      <button id="play" disabled>Play test clip</button>
+      <output id="status" aria-live="polite">Loading…</output>
+    </div>
+    <script type="module" src="/src/alive-demo.ts"></script>
+  </body>
+</html>
