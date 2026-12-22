@@ -1,8 +1,8 @@
-"""The finished film: studio footage, live capture, type, the 68-channel comb and the score.
+"""The finished film: studio footage, the real page, type, the 68-channel comb and the score.
 
     source .envrc && python film/film.py                  # out/film/gnm-live-face.mp4
     source .envrc && python film/film.py 14.2 33.5        # stills at studio times, out/film/still-*.png
-Inputs: studio.mov and trace.json (record.py), live-3.webm (capture_live.py), voice.wav/json (voice.py).
+Inputs: studio.mov and trace.json (record.py), nose and talk-*.webm/json (capture.py), voice.wav/json (voice.py).
 Bars are the real per-frame morph weights; every note of the score is synthesised here.
 """
 import json, re, subprocess, sys, wave
@@ -15,20 +15,22 @@ sys.path.insert(0, "vendor/cinetic/skills/cinetic-studio/scripts")
 import fx  # noqa: E402
 
 OUT, FPS, W, H, SR = Path("out/film"), 60, 1920, 1080, 48000
-CUT, COMB_END, LIVE_AT, AFTER, SHELF, END = 13.0, 18.6, 22.9, 28.4, 31.15, 36.2  # studio seconds
-LIVE, LIVE_FROM, LIVE_LEN = OUT / "live-3.webm", 1.2, 9.9
-LIVE_LEAD = 0.035  # s; the recorder adds this much delay to the sound, measured as lips against words on three takes
-BEAT, HIT = 0.65, 18.2  # eight beats from the cut to the landing
-SWEEP, SPREAD = 16.62, 1.45  # must match SWEEP in web/src/film.ts
-LEFT, PITCH, BASE, TALL, LIP_Y = 911, 14, 373, 250, 386  # comb geometry; BASE is the lip line's height at the cut
+LIVE, LIVE_FROM, LIVE_LEN = OUT / "talk-1.webm", 0.95, 9.3
+BEAT = 0.65
+LEFT, PITCH, TALL = 911, 14, 250  # comb geometry
 CREAM, CLAY = (255, 238, 218), (193, 108, 73)
 
 trace = json.loads((OUT / "trace.json").read_text())
-names, weights = trace["names"], np.array(trace["weights"])
+cue = trace["cues"]  # studio seconds, from web/src/film.ts
+CUT, SWEEP, SPREAD, HIT, COMB_END, LIVE_AT, SHELF, TITLE_AT, END = *(cue[k] for k in "comb sweep spread land combEnd live shelf title".split()), trace["frames"] / FPS
+nose = json.loads((OUT / "nose.json").read_text())
+names, weights, corner = trace["names"], np.array(trace["weights"]), trace["corner"]
 voice = json.loads(Path("web/public/film/voice.json").read_text())
 order = ["mouth_right"] + [n for n in names if n != "mouth_right"]  # same order as film.ts
 turn = {n: SWEEP + SPREAD * i / len(order) for i, n in enumerate(order)}
+beat = lambda n: HIT + n * BEAT  # as in film.ts
 RIGHT = LEFT + PITCH * (len(names) - 1)
+BASE = corner[-1][1]  # the comb stands where the lip line is at the cut
 GROUPS = [("cheeks", "cheek_"), ("eyes", "eyes_"), ("jaw", "jaw_"), ("lips", "lip"), ("nose", "nose_"), ("tongue", "tongue_")]
 
 
@@ -75,22 +77,28 @@ def line_patch(text, size=88):
 
 BIG, SMALL = face_font(88), face_font(27)
 MID, TYPE_Y = LEFT + PITCH * 33.5, 650
-SIDE, SIDE_Y = 1480, 560  # right of the head after the live take
-PHRASES = [(said("Sixty-eight") - 0.05, said("to move") - 0.03, line_patch("Sixty-eight ways"), MID, TYPE_Y),
+SIDE, SIDE_Y = 1435, 560  # right of the head and the widest hair
+PHRASES = [(cue["hair"], cue["heads"], line_patch("Fourteen hairstyles."), SIDE, SIDE_Y),
+           (cue["heads"], cue["own"], line_patch("Thirteen heads."), SIDE, SIDE_Y),
+           (cue["own"], cue["page"], line_patch("Or make your own."), SIDE, SIDE_Y),
+           (said("Sixty-eight") - 0.05, said("to move") - 0.03, line_patch("Sixty-eight ways"), MID, TYPE_Y),
            (said("to move") - 0.03, said("I'm trying") - 0.06, line_patch("to move a face."), MID, TYPE_Y),
            (said("I'm trying") - 0.06, SWEEP + 0.02, line_patch("I'm trying all of them."), MID, TYPE_Y),
            (said("Nobody") - 0.05, said("This line") - 0.04, line_patch("Nobody wrote it.", 76), SIDE, SIDE_Y),
-           (said("This line") - 0.04, 28.1, line_patch("This line, somebody did.", 68), SIDE, SIDE_Y)]
-TITLE, SUB = line_patch("gnm-live-face", 104), line_patch("GNM Head  +  Gemini Live  +  three.js", 34)
+           (said("This line") - 0.04, cue["leave"] - 0.3, line_patch("This line, somebody did.", 68), SIDE, SIDE_Y)]
+TITLE, SUB = line_patch("gnm-live-face", 104), line_patch("GNM Head  +  Gemini Live or GPT-Live  +  three.js", 34)
 TAG = face_font(30)
 
 
-def background():
+def background(x=620, y=470, wide=900):
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    glow = np.exp(-(((xx - 620) / 900) ** 2 + ((yy - 470) / 640) ** 2))[..., None]
+    glow = np.exp(-(((xx - x) / wide) ** 2 + ((yy - y) / 640) ** 2))[..., None]
     base = np.array([17, 13, 11], np.float32) + glow * np.array([27, 16, 10], np.float32)
     noise = np.random.default_rng(1).normal(0, 0.7, (H, W, 1))  # breaks up banding
     return np.dstack([np.clip(base + noise, 0, 255), np.full((H, W), 255)]).astype(np.uint8)
+
+
+GROUNDS = lambda: (background(), background(W / 2, 740, 1300))
 
 
 def comb(c, t, w):
@@ -100,7 +108,7 @@ def comb(c, t, w):
         up = ease((t - CUT - 0.05 - 0.0075 * i) / 0.22)
         if up <= 0:
             continue
-        v, x = float(w[i]), LEFT + PITCH * i
+        v, x = min(1.25, float(w[i])), LEFT + PITCH * i  # a feeling can go over 1
         top = BASE - 5 - 9 * up - TALL * v
         color = [a + (b - a) * min(1, v * 1.5) for a, b in zip(CLAY, CREAM)]
         if v > 0.05:
@@ -114,9 +122,6 @@ def comb(c, t, w):
         c.drawString(label, x - SMALL.measureText(label) / 2, BASE + 44, SMALL, paint(CREAM, shown * (0.42 + 0.58 * live)))
 
 
-TITLE_AT = 32.3
-
-
 def arrive(plate, line, age, x, y):
     patch, width, pad, size = line
     return fx.over(plate, fx.rack(patch, age * FPS / 11 + 0.02, shift=(0, 16), sigma=5), (round(x - width / 2 - pad), y - pad - size))
@@ -127,9 +132,9 @@ def words(plate, t):
         if start <= t < end:
             plate = arrive(plate, line, t - start, x, y)
     if t >= TITLE_AT:
-        plate = arrive(plate, TITLE, t - TITLE_AT, 1390, 520)
+        plate = arrive(plate, TITLE, t - TITLE_AT, W / 2, 330)
     if t >= TITLE_AT + 0.35:
-        plate = arrive(plate, SUB, t - TITLE_AT - 0.35, 1390, 600)
+        plate = arrive(plate, SUB, t - TITLE_AT - 0.35, W / 2, 410)
     if SWEEP + 0.02 <= t < COMB_END - 1e-6:
         done = sum(t >= turn[n] + 0.12 for n in names)
         c, digits = canvas_on(plate), BIG.measureText("0")
@@ -141,56 +146,33 @@ def words(plate, t):
     return plate
 
 
-def slide(t):
-    """Sideways move of the footage, making room for type beside the head."""
-    if LIVE_AT <= t < AFTER - 1e-6:
-        return -300
-    x = min(1.0, max(0.0, (t - 31.5) / 0.95))
-    return round(-340 * x * x * x * (x * (6 * x - 15) + 10))
-
-
-def shelf(c, t, w, foot):
-    """The line comes back as the shelf under the bust, and the comb stands on it."""
-    k = ease((t - SHELF) / 0.5)
-    if k <= 0:
-        return
-    y = min(foot, H + 20) + 1
-    c.drawRect(skia.Rect.MakeLTRB(W * (1 - k), y - 1.5, W, y + 1.5), paint(CREAM, 0.75))
-    for i in range(len(names)):
-        up = ease((t - TITLE_AT - 0.1 - 0.008 * i) / 0.25)
-        if up > 0:
-            v, x = float(w[i]), 965 + 12.6 * i
-            color = [a + (b - a) * min(1, v * 1.5) for a, b in zip(CLAY, CREAM)]
-            c.drawRoundRect(skia.Rect.MakeLTRB(x - 3, y - 5 - 8 * up - 170 * v, x + 3, y - 5), 3, 3, paint(color, up))
-
-
-def compose(n, head, ground):
+def compose(n, head, grounds):
+    """`grounds` is the background with its light behind him, and with its light behind the whole shelf."""
     t = n / FPS
-    dx = slide(t)
-    if dx:
-        head = np.concatenate([head[:, -dx:], np.zeros((H, -dx, 4), np.uint8)], axis=1)
-    plate = ground.copy()
+    k = ease((t - SHELF) / 1.5)
+    plate = grounds[0].copy() if k == 0 else grounds[1].copy() if k == 1 else (grounds[0] * (1 - k) + grounds[1] * k).astype(np.uint8)
     if CUT - 1e-6 <= t < COMB_END - 1e-6:
         comb(canvas_on(plate), t, weights[n])  # behind the head, so the line comes out from the face
-    if t >= SHELF:
-        solid = np.flatnonzero(head[..., 3].max(axis=1) > 128)
-        shelf(canvas_on(plate), t, weights[n], H + 20 if solid[-1] == H - 1 else int(solid[-1]))
+    if t > SHELF:  # the line comes back as the shelf that he is standing on
+        foot = int(np.flatnonzero(head[..., 3].max(axis=1) > 128)[-1])
+        y = min(H + 20, foot + 1 if foot < H - 1 else H + 20)
+        canvas_on(plate).drawRect(skia.Rect.MakeLTRB(W * (1 - ease((t - SHELF) / 0.7)), y - 1.5, W, y + 1.5), paint(CREAM, 0.75))
     a = head[..., 3:].astype(np.uint16)
     premul = np.dstack([((head[..., :3] * a + 127) // 255).astype(np.uint8), head[..., 3]])
     plate = fx.over(plate, np.ascontiguousarray(premul))
     k = (t - (CUT - 0.36)) / 0.33
     if k > 0 and t < CUT - 1e-6:  # the closed lips keep going: corner of the mouth to the edge of frame
-        y = LIP_Y + (BASE - LIP_Y) * min(1, max(0, (t - 12.6) / 0.35))
-        tip = 1204 + (W - 1204) * min(1, k) ** 2.2
+        x, y = corner[n]
+        tip = x + (W - x) * min(1, k) ** 2.2
         c = canvas_on(plate)
-        c.drawRect(skia.Rect.MakeLTRB(1204, y - 5, tip, y + 5), paint(CREAM, 0.35, 7))
-        c.drawRect(skia.Rect.MakeLTRB(1204, y - 1.5, tip, y + 1.5), paint(CREAM, 0.85))
+        c.drawRect(skia.Rect.MakeLTRB(x, y - 5, tip, y + 5), paint(CREAM, 0.35, 7))
+        c.drawRect(skia.Rect.MakeLTRB(x, y - 1.5, tip, y + 1.5), paint(CREAM, 0.85))
     return words(plate, t)
 
 
-def label(plate, age):
-    """The live take is shown exactly as recorded, with only this tag on top."""
-    text, k = "Live capture, unscripted", ease(age / 0.3)
+def label(plate, age, text):
+    """The page is shown exactly as recorded, with only this tag on top."""
+    k = ease(age / 0.3)
     c, y = canvas_on(plate), H - 74
     c.drawRoundRect(skia.Rect.MakeLTRB(44, y - 40, 44 + 76 + TAG.measureText(text), y + 20), 30, 30, paint((30, 24, 20), 0.92 * k))
     c.drawCircle(76, y - 10, 8, paint((230, 80, 60), k))
@@ -212,6 +194,22 @@ def pot(freq=74, seconds=0.9):
     phase = 2 * np.pi * np.cumsum(freq * (1 + 0.9 * np.exp(-t / 0.028))) / SR
     slap = np.random.default_rng(3).normal(size=len(t)) * np.exp(-t / 0.006) * 0.12
     return (np.sin(phase) * np.exp(-t / 0.2) + slap) * np.minimum(1, t / 0.0015)
+
+
+def rubber(bends):
+    """Clay being pulled: a hum that climbs with the stretch, from (second, midi note) to (second, midi note)."""
+    t = np.arange(int(bends[-1][0] * SR)) / SR
+    pitch = np.convolve(np.interp(t, *zip(*bends)), np.ones(4800) / 4800, "same")
+    pitch[:2400], pitch[-2400:] = pitch[2400], pitch[-2401]
+    phase = 2 * np.pi * np.cumsum(440 * 2 ** ((pitch - 69) / 12) * (1 + 0.007 * np.sin(2 * np.pi * 6 * t))) / SR
+    return sum(a * np.sin(k * phase) for k, a in ((1, 1), (2, .35), (3, .12))) * np.minimum(1, t / 0.05) * np.minimum(1, (t[-1] - t) / 0.03)
+
+
+def boing(freq=220, seconds=0.9):
+    """And let go."""
+    t = np.arange(int(seconds * SR)) / SR
+    phase = 2 * np.pi * np.cumsum(freq * (1 + 0.3 * np.exp(-t / 0.17) * np.cos(2 * np.pi * 9 * t))) / SR
+    return (np.sin(phase) + 0.3 * np.sin(2 * phase)) * np.exp(-t / 0.22) * np.minimum(1, t / 0.003)
 
 
 def score():
@@ -257,23 +255,48 @@ def score():
     put(pot(62, 1.4), HIT, 0.5)
     for m, pan in [(50, 0), (62, -.3), (69, .3), (78, -.15), (86, .4)]:
         note(HIT, m, 0.13, pan, 0.9)
+    # Every hairstyle and every head lands on a note, over a pulse that goes on through the page.
+    for b in range(2, 20):
+        put(pot(), beat(b), (0.30 if b % 2 == 0 else 0.17) * (1 if b < 14 else 0.7))
+        put(pot(148, 0.4), beat(b + 0.5), 0.07, 0.35)
+    for b, m in zip(range(2, 6), (62, 66, 69, 74)):
+        note(beat(b), m, 0.11, 0.3 * (-1) ** b, 0.7)
+    for i in range(12):
+        note(beat(6 + i / 2), scale[5 + i + i // 6], 0.09, 0.45 * (-1) ** i, 0.35)
+    put(pot(62, 1.4), cue["own"], 0.42)
+    for m, pan in [(50, 0), (62, -.3), (66, .3), (69, -.15), (74, .4)]:
+        note(cue["own"], m, 0.12, pan, 0.9)
+    # On the page: a click, a hand on the clay, the stretch and the release, when they really happened.
+    page = lambda name: cue["page"] + nose[name] - nose["begin"]
+    put(struck(1480, 0.15, life=0.05), page("click"), 0.12, 0.5)
+    put(pot(92, 0.5), page("grab"), 0.36)
+    held = page("let_go") - page("grab")
+    put(rubber([(0, 50), (0.42 * held, 60), (0.72 * held, 55), (held, 64)]), page("grab"), 0.1)
+    put(boing(), page("let_go"), 0.2)
+    put(pot(110, 0.6), cue["nose"] + 0.2, 0.3, -0.1)  # he looks at it
     # Listening: thin out and leave the question hanging.
-    for at, m, pan in [(19.5, 69, -.2), (20.8, 66, .2), (21.9, 64, 0)]:
-        note(at, m, 0.07, pan, 0.8)
+    ask = said("Ask me")
+    for at, m, pan in [(0.3, 69, -.2), (1.6, 66, .2), (2.7, 64, 0)]:
+        note(ask + at, m, 0.07, pan, 0.8)
     # After the live take the music waits for the joke.
     turn_at = said("This line")
     for b in range(5):
         put(pot(), turn_at + b * BEAT, 0.24 if b % 2 == 0 else 0.13)
         note(turn_at + (b + 0.5) * BEAT, [62, 69, 74, 69, 66][b], 0.08, 0.25 * (-1) ** b)
-    for at, m, pan in [(29.3, 62, -.2), (30.3, 69, .2)]:
+    for at, m, pan in [(said("Anyway") + 0.3, 62, -.2), (said("Anyway") + 1.3, 69, .2)]:
         note(at, m, 0.07, pan, 0.8)
-    # Set down on the shelf, then home.
-    put(pot(92, 0.5), SHELF + 0.36, 0.42, -0.1)
+    # Set down on the shelf; the light finds the others in pairs, they open their eyes, and he looks both ways.
+    put(pot(92, 0.5), SHELF + 0.42, 0.42, -0.1)
+    for pair in range(4):
+        for side in (-1, 1):
+            far = side * (pair + 1) / 4.5
+            note(SHELF + 0.5 + 0.2 * pair, (62, 66, 69, 74)[pair] + (0 if side < 0 else 12), 0.05, far, 0.5)
+            put(struck(midi((86, 83, 90, 88)[pair] - (0 if side < 0 else 5)), 0.6, life=0.16), cue["wake"] + 0.16 + 0.11 * pair + 0.05 * side, 0.06, far)
+    put(pot(148, 0.4), cue["wake"] + 0.25, 0.14, -0.5)
+    put(pot(148, 0.4), cue["wake"] + 0.7, 0.14, 0.5)
     put(pot(62, 1.8), TITLE_AT, 0.45)
     for d, (m, pan) in enumerate([(50, 0), (57, -.2), (62, .2), (69, -.3), (74, .3), (78, -.15), (86, .4)]):
         note(TITLE_AT + 0.07 * d, m, 0.13, pan, 1.0)
-    for i in range(0, len(names), 4):  # the comb standing up again
-        put(struck(midi(scale[8 + i // 4]), 0.5, life=0.14), TITLE_AT + 0.15 + 0.008 * i, 0.04, i / 34 - 0.9)
     # Small warm room.
     rng, m = np.random.default_rng(9), int(0.9 * SR)
     tail = rng.normal(size=(m, 2)) * np.exp(-np.arange(m) / (0.2 * SR))[:, None]
@@ -302,10 +325,10 @@ def mix(path):
     music[cut - out:cut] *= np.linspace(1, 0, out)[:, None] ** 0.7
     music[cut:cut + SR // 100] *= np.linspace(0, 1, SR // 100)[:, None]
     studio = music + v[:, None] * 0.95
-    # The recorder starts sound some 40 ms after picture; raw PCM would lose that gap.
+    # The recorder starts sound some time after picture; raw PCM would lose that gap.
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(LIVE), "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     live = np.frombuffer(raw, np.float32)
-    start = round((LIVE_FROM + LIVE_LEAD) * SR)
+    start = round((LIVE_FROM + json.loads(LIVE.with_suffix(".json").read_text())["lead"]) * SR)
     live = live[start:start + round(LIVE_LEN * SR)]
     assert len(live) == round(LIVE_LEN * SR), "live take too short"
     voiced = lambda x: np.sqrt((x[np.abs(x) > 0.02] ** 2).mean())
@@ -345,19 +368,20 @@ def part(job):
     """One contiguous piece of the film, encoded with settings that join without re-encoding."""
     kind, first, count, path = job
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-        "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "15", "-threads", "3",
+        "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-threads", "3",
         *COLOR, "-video_track_timescale", "15360", str(path)], stdin=subprocess.PIPE)
-    if kind == "live":  # the recorder's frame times wobble, so put them on the film's 60 fps grid
-        for i, f in enumerate(frames(LIVE, 0, first + count, "rgba", f"fps={FPS}")):
+    if kind != "studio":  # the recorder's frame times wobble, so put them on the film's 60 fps grid
+        source, tag = {"live": (LIVE, "Live capture, unscripted"), "page": (OUT / "nose.webm", "Screen capture, real time")}[kind]
+        for i, f in enumerate(frames(source, 0, first + count, "rgba", f"fps={FPS}")):
             if i >= first:
-                enc.stdin.write(label(f.copy(), (i - first) / FPS).tobytes())
+                enc.stdin.write(label(f.copy(), (i - first) / FPS, tag).tobytes())
     else:
-        ground = background()
+        grounds = GROUNDS()
         for i, head in enumerate(heads(first, count)):
             n = first + i
             if abs(n - round(CUT * FPS)) <= 3:  # picture and trace must change shot on the same frame
                 assert (head[100:300, 1500:1700, 3].max() == 0) == (n >= round(CUT * FPS)), f"footage is off at frame {n}"
-            enc.stdin.write(compose(n, head, ground).tobytes())
+            enc.stdin.write(compose(n, head, grounds).tobytes())
     enc.stdin.close()
     assert enc.wait() == 0
     return path
@@ -365,16 +389,16 @@ def part(job):
 
 def main():
     if len(sys.argv) > 1:
-        ground = background()
+        grounds = GROUNDS()
         for t in map(float, sys.argv[1:]):
             n = round(t * FPS)
-            skia.Image.fromarray(compose(n, next(heads(n, 1)), ground), colorType=skia.kRGBA_8888_ColorType).save(str(OUT / f"still-{t:05.2f}.png"))
+            skia.Image.fromarray(compose(n, next(heads(n, 1)), grounds), colorType=skia.kRGBA_8888_ColorType).save(str(OUT / f"still-{t:05.2f}.png"))
         return
     f = lambda t: round(t * FPS)
-    a, b, c = f(LIVE_AT), f(END), f(CUT)
-    spans = [("studio", 0, c), ("studio", c, a - c), ("live", f(LIVE_FROM), f(LIVE_LEN)), ("studio", a, b - a)]
+    c, p, q, a, b = f(CUT), f(cue["page"]), f(cue["nose"]), f(LIVE_AT), f(END)
+    spans = [("studio", 0, c), ("studio", c, p - c), ("page", f(nose["begin"]), q - p), ("studio", q, a - q), ("live", f(LIVE_FROM), f(LIVE_LEN)), ("studio", a, b - a)]
     jobs = [(*s, OUT / f"part{i}.mp4") for i, s in enumerate(spans)]
-    with ProcessPoolExecutor(5) as pool:
+    with ProcessPoolExecutor(7) as pool:
         sound = pool.submit(mix, OUT / "mix.wav")
         paths = list(pool.map(part, jobs))
         sound.result()

@@ -1,0 +1,5 @@
+{
+  "base": "clay", "shape": {}, "hair": "quiff", "brows": "full",
+  "colors": { "skin": "#c16c49", "hair": "#e6dfd2", "eyes": "#1c120d" },
+  "voice": { "gemini": "Algieba", "gpt": "vesper" }
+}

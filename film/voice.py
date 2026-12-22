@@ -16,12 +16,13 @@ LINES = [
     (6.8, "Give me a second. I've been clay for quite a while.", [0.55]),
     (10.8, "So that's what a mouth is for.", []),
     (13.4, "Sixty-eight ways to move a face. I'm trying all of them.", [0.45]),
-    (19.1, "Ask me something. Anything. I'll be listening.", [0.35, 0.35]),
-    # The live capture is cut in at 22.9; the studio timeline simply continues.
-    (23.5, "That answer was live. Nobody wrote it. This line, somebody did.", [0.3, 0.6]),
-    (28.9, "Anyway. Please don't put me back on the shelf.", [0.45]),
+    # Hairstyles, heads and the page itself pass without a word.
+    (32.1, "Ask me something. Anything. I'll be listening.", [0.35, 0.35]),
+    # The live capture is cut in at 35.9; the studio timeline simply continues.
+    (36.5, "That answer was live. Nobody wrote it. This line, somebody did.", [0.3, 0.6]),
+    (41.9, "Anyway. Please don't put me back on the shelf.", [0.45]),
 ]
-DURATION = 36.2
+DURATION = 50.65
 
 
 def speak(voice, text):

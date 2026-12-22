@@ -4,11 +4,11 @@
     uv run --with playwright film/record.py stills 1.5 4.5 ...   # PNG checks
     uv run --with playwright film/record.py film                 # out/film/studio.mov + trace.json
 """
-import asyncio, base64, json, subprocess, sys
+import asyncio, base64, json, os, subprocess, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-URL, OUT, WORKERS = "http://localhost:5190/film.html?record", Path("out/film"), 3
+URL, OUT, WORKERS = f"http://localhost:{os.environ.get('PORT', 5190)}/film.html?record", Path("out/film"), 3
 
 
 async def open_page(browser):
@@ -31,7 +31,7 @@ async def segment(browser, index, first, last):
         await asyncio.to_thread(enc.stdin.write, data)
     enc.stdin.close()
     assert await asyncio.to_thread(enc.wait) == 0, "ffmpeg failed"
-    trace = await page.evaluate("film.trace.map((w, i) => [w, film.pose[i]])")
+    trace = await page.evaluate("film.trace.map((w, i) => [w, film.pose[i], film.corner[i]])")
     await page.close()
     return path, trace
 
@@ -47,7 +47,7 @@ async def main():
                 (OUT / f"still-{t:05.2f}.png").write_bytes(base64.b64decode(await page.evaluate("n => film.png(n)", round(t * 60))))
             return
         page = await open_page(browser)
-        meta = await page.evaluate("({frames: film.frames, fps: film.fps, liveCut: film.liveCut, names: film.names})")
+        meta = await page.evaluate("({frames: film.frames, fps: film.fps, cues: film.cues, names: film.names})")
         await page.close()
         edges = [round(meta["frames"] * i / WORKERS) for i in range(WORKERS + 1)]
         parts = await asyncio.gather(*(segment(browser, i, a, b) for i, (a, b) in enumerate(zip(edges, edges[1:]))))
@@ -60,7 +60,7 @@ async def main():
             "-map", "0:v", "-map", "1:a", "-c", "copy", str(OUT / "studio.mov")], check=True)
         for path, _ in parts:
             path.unlink()
-        (OUT / "trace.json").write_text(json.dumps({**meta, "weights": [w for w, _ in full]}))
+        (OUT / "trace.json").write_text(json.dumps({**meta, "weights": [w for w, _, _ in full], "corner": [c for _, _, c in full if c]}))
 
 
 asyncio.run(main())

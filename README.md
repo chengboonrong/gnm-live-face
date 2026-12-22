@@ -2,9 +2,9 @@
 
 A face for live voice AI. A clay head, built on Google's [GNM Head](https://github.com/google/gnm), talks with you through Gemini Live or OpenAI's GPT-Live in the browser: lips that follow the words, a face that means them, and eyes that blink and wander while it listens.
 
-[![The live page: the clay head answering a typed question](docs/preview.jpg)](https://github.com/chengboonrong/gnm-live-face/releases/download/v0.1.0/gnm-live-face.mp4)
+[![The live page: a clay head with a white quiff answering a typed question](docs/preview.jpg)](https://github.com/chengboonrong/gnm-live-face/releases/download/v0.2.0/gnm-live-face.mp4)
 
-**[Watch the 46-second film](https://github.com/chengboonrong/gnm-live-face/releases/download/v0.1.0/gnm-live-face.mp4)**, which includes an unscripted live conversation.
+**[Watch the one-minute film](https://github.com/chengboonrong/gnm-live-face/releases/download/v0.2.0/gnm-live-face.mp4)**, which includes an unscripted live conversation.
 
 ## Run it
 
