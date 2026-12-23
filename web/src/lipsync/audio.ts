@@ -6,7 +6,7 @@ import { HeadAudio } from '@met4citizen/headaudio/dist/headaudio.min.mjs';
 import workletUrl from '@met4citizen/headaudio/dist/headworklet.min.mjs?url';
 import modelUrl from '@met4citizen/headaudio/dist/model-en-mixed.bin?url';
 import blocksUrl from './blocks-worklet.js?url&no-inline';
-import { Ear, Follower, HOP, type HeardPhone, type VoiceModel } from './follow';
+import { CLOSING, Ear, Follower, HOP, lineOver, type HeardPhone, type VoiceModel } from './follow';
 import { samplePhones } from './phones';
 import { openByLevel, VISEMES, visemesToGnm, type VisemeValues } from './visemes';
 import { wordSounds } from './words';
@@ -36,8 +36,8 @@ export interface AudioLipsync {
   say(text: string): void;
   /** The reply is over; its unheard words are dropped when the next one starts. */
   finish(): void;
-  /** GNM weights for the mouth right now, written into `out`. */
-  mouth(out: Record<string, number>): void;
+  /** GNM weights for the mouth right now, written into `out`. Returns the time constant (s) for the mixer to follow them with. */
+  mouth(out: Record<string, number>): number;
   heard(): Heard;
   close(): void;
 }
@@ -148,8 +148,10 @@ export async function createAudioLipsync(ctx: AudioContext, model: VoiceModel | 
     finish() { words.finish(); },
     mouth(out) {
       const t = time(), muted = t > mute.from && t < mute.to, guess = !muted && words.lost(t);
-      samplePhones(muted || guess ? [] : words.phones(t), t, out); // sets every channel, also those of the guess
+      const phones = muted || guess ? [] : words.phones(t);
+      samplePhones(phones, t, out); // sets every channel, also those of the guess
       if (guess) openByLevel(visemesToGnm(values, out), level);
+      return lineOver(phones, words.script, t) ? CLOSING : SMOOTHING;
     },
     heard() {
       const now = time();

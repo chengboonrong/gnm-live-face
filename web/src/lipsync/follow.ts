@@ -17,6 +17,16 @@ export interface VoiceModel {
 /** `word` is an index into script; `stress` marks the vowel the word leans on. */
 export interface HeardPhone extends Phone { word: number; stress: boolean }
 
+export const ENDS = /[^\p{L}\p{N}']$/u; // punctuation after a word
+
+/** When a line is over, a mouth takes its time to close: the mixer follows it with this time constant (s) then. */
+export const CLOSING = 0.05;
+/** No sound is near, and the last word heard has a stop after it. A voice that is cut off falls silent in the middle of a line. */
+export function lineOver(phones: readonly HeardPhone[], script: readonly string[], t: number): boolean {
+  const last = phones.filter(q => q.t1 < t).at(-1);
+  return !!last && ENDS.test(script[last.word]) && !phones.some(q => q.t0 < t + 0.12 && q.t1 > t - 0.02);
+}
+
 export const HOP = 0.005;   // s of sound per step
 const SPANS = [4, 10];      // steps either side for the change in each band; as in bake_voice.py
 const REACH = SPANS[1];
@@ -276,7 +286,7 @@ export class Follower {
       }
       while (++next < sounds.length && end < t + 0.3) {
         const { p, word } = sounds[next];
-        if (word !== sounds[next - 1].word && /[^\p{L}\p{N}']$/u.test(this.script[word - 1])) break;
+        if (word !== sounds[next - 1].word && ENDS.test(this.script[word - 1])) break;
         out.push({ ...sounds[next], t0: end, open: end + model.sounds[p].sec[0], t1: end += usual(p), amp: 1 });
       }
     }

@@ -19,7 +19,6 @@ async function main() {
   face.root.rotation.y = Math.atan2(0.33, 0.62 - 0.028); // face the stage's camera without twisting the neck
   const mixer = new Mixer(face);
   const mouth = samplePhones([], 0, {});
-  mixer.setLayer('lips', mouth, 0.015);
   const life = createLife(face, mixer), performer = createPerformer(life);
 
   const { characters } = ((await (await fetch(`${CLIP}.alignment.json`)).json()) as { alignment: Alignment }).alignment;
@@ -53,7 +52,7 @@ async function main() {
 
   stage.run(dt => {
     lips.update(dt * 1000);
-    lips.mouth(mouth);
+    mixer.setLayer('lips', mouth, lips.mouth(mouth));
     const heard = lips.heard();
     performer.update(heard);
     life.setState(heard.phones.length || lips.level > 0 ? 'speaking' : 'idle');

@@ -8,7 +8,7 @@ import { loadFace, type Face } from './face';
 import { createHair } from './hair';
 import HIM from './film-him.json';
 import { createLife, type Act, type LifeState } from './life';
-import type { HeardPhone } from './lipsync/follow';
+import { CLOSING, lineOver, type HeardPhone } from './lipsync/follow';
 import { samplePhones } from './lipsync/phones';
 import { Mixer } from './mixer';
 import type { Mood } from './mood';
@@ -286,9 +286,7 @@ async function main() {
     const heard = t + LIP_LEAD;
     performer.update({ now: heard, phones: phones.filter(q => q.t1 > heard - 1 && q.t0 < heard + 1), script });
     samplePhones(phones, heard, lips);
-    // It is smooth already, and more would only make it late. But when a line is over, a mouth takes its time to close.
-    const pause = !phones.some(q => q.t0 < heard + 0.12 && q.t1 > heard - 0.02);
-    mixer.setLayer('lips', lips, pause ? 0.05 : 0);
+    mixer.setLayer('lips', lips, lineOver(phones, script, heard) ? CLOSING : 0); // it is smooth already, and more would only make it late
     him.update(lips);
     bones[1].rotateY(-cross);
     bones[2].rotateY(cross);

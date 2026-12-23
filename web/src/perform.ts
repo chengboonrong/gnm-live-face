@@ -3,7 +3,7 @@
 
 import type { Life } from './life';
 import type { Heard } from './lipsync/audio';
-import type { HeardPhone } from './lipsync/follow';
+import { ENDS, type HeardPhone } from './lipsync/follow';
 import { CLEAR, moodOf, type Feeling, type Mood } from './mood';
 
 const EARLY = 0.16;  // s; faces move before the word they belong to
@@ -11,7 +11,6 @@ const ON_BEAT = 0.05; // s; a nod takes a moment to get down
 const LULL = 0.45;   // s without a sound that make the next word a new start
 const LINGER = 1.4;  // s a feeling stays after the last word
 
-const ENDS = /[^\p{L}\p{N}']$/u; // punctuation after a word
 const STOPS = /[.!?…][^\p{L}\p{N}]*$/u;
 // Words nobody leans on, words that turn the head from side to side, and words that ask for more.
 const LIGHT = /^(an?|the|and|or|but|if|so|of|to|in|on|at|by|for|with|from|as|than|that|this|is|am|are|was|were|be|been|it|its|it's|i|i'm|i'd|i've|i'll|he|she|we|they|you|me|my|your|his|her|our|their|them|us|do|does|did|have|has|had|will|would|can|could|should|just|there|there's|like|when|while|what|who|how)$/;

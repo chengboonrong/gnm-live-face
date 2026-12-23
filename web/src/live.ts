@@ -71,7 +71,6 @@ async function main() {
   face.setColors(saved.colors); // the shape and the hair follow
   const mixer = new Mixer(face);
   const mouth = samplePhones([], 0, {}); // every channel, at rest
-  mixer.setLayer('lips', mouth, 0.015);
 
   // Under the sculptor's hands the head keeps still. The eyes make up for it: they look where they would have looked.
   let still = 0, yawKept = 0, pitchKept = 0;
@@ -240,7 +239,7 @@ async function main() {
     let talking = false;
     if (lips) {
       lips.extraSec = Number(delay.value);
-      lips.mouth(mouth);
+      mixer.setLayer('lips', mouth, lips.mouth(mouth));
       const heard = lips.heard();
       talking = heard.phones.length > 0; // the loudspeaker can still be playing when the reply is over
       performer!.update(heard);

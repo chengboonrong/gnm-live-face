@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Ear, Follower, HOP, type VoiceModel } from './follow';
+import { Ear, Follower, HOP, lineOver, type VoiceModel } from './follow';
 import model from './voices/gemini-Algieba.json';
 import { PHONE_CHANNELS, samplePhones } from './phones';
 import { wordSounds } from './words';
@@ -123,6 +123,22 @@ test('a sound without words keeps its other driver until it is heard, even if wo
   hear('', 0.1);
   expect(f.lost(laugh)).toBe(true);
   expect(f.lost(now() - 0.3)).toBe(false);
+});
+
+test('a line is over at a stop, not while it is spoken, between words or where the voice is cut off', () => {
+  const { f, hear, now } = rig();
+  const over = (at = now() - 0.1) => lineOver(f.phones(at), f.script, at);
+  f.say('ma see. ma see ma.');
+  hear('', 0.3);
+  expect(over()).toBe(false); // nothing was said yet
+  hear('M', 0.1); hear('AA', 0.2); hear('S', 0.1); hear('IY', 0.2);
+  for (let at = 0.3; at < now() - 0.05; at += 0.01) expect(over(at)).toBe(false);
+  hear('', 0.3);
+  expect(over()).toBe(true);
+  hear('M', 0.08);
+  expect(over()).toBe(false); // it comes 20 ms later, and the lips have to be shut for it in time
+  hear('AA', 0.2); hear('', 0.3);
+  expect(over()).toBe(false); // cut off: "see ma." was still to come
 });
 
 test('stays in range and quick over a long reply', () => {
