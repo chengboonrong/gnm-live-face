@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { clean, CLAY, type Character } from './character';
-import { CLAYS, createHistory, EYES, HAIRS, randomCharacter, withOwn, withSex, withShape, type Parts } from './creator-logic';
+import { clean, CLAY, PERSON, type Character } from './character';
+import { CLAYS, createHistory, EYES, HAIRS, randomCharacter, withOwn, withPhotos, withSex, withShape, type Parts } from './creator-logic';
 
 const base = (id: string, sex: 'female' | 'male' | 'any') => ({ id, label: id, sex, at: 0, joints: [], lids: [0, 0] as [number, number] });
 const voice = (id: string, sex: 'female' | 'male') => ({ id, label: id, sex, about: '', model: () => Promise.reject() });
@@ -68,6 +68,20 @@ test('the other sex brings a head, hair, brows and voices of its own', () => {
   const her = withSex(clay, 'female', parts);
   expect(her).toMatchObject({ base: 'f1', hair: 'bob', brows: 'soft', voice: { gemini: 'Kore', gpt: 'halo' }, colors: clay.colors });
   expect(withSex(her, 'male', parts)).toMatchObject({ base: 'm1', hair: 'crop', brows: 'full', voice: { gemini: 'Algieba', gpt: 'vesper' } });
+});
+
+test('the head from photos stays when a sex is chosen, and comes back after another head', () => {
+  const me = withPhotos(clay, [1.234, -0.5], true, parts.brows), him = withSex(me, 'male', parts);
+  expect(him).toMatchObject({ base: PERSON, person: [1.23, -0.5], hair: 'crop', brows: 'full', voice: { gemini: 'Algieba', gpt: 'vesper' } });
+  expect(randomCharacter(him, 'male', parts)).toMatchObject({ base: expect.stringMatching(/^m/), person: [1.23, -0.5] });
+});
+
+test('a new head from photos starts without sliders, and gets brows unless nobody wants any', () => {
+  const some = { ...clay, shape: { nose: 1 } };
+  expect(withPhotos(some, [1], true, parts.brows)).toMatchObject({ shape: {}, brows: 'soft', hair: 'none' });
+  expect(withPhotos({ ...some, brows: 'full' }, [1], true, parts.brows).brows).toBe('full');
+  expect(withPhotos({ ...some, own: ['brows'] }, [1], true, parts.brows).brows).toBe('none');
+  expect(withPhotos(some, [1], false, parts.brows)).toMatchObject({ shape: { nose: 1 }, brows: 'none' }); // one more photo of the same person
 });
 
 test('but keeps what the user has chosen, and the shape they made', () => {

@@ -16,7 +16,7 @@ Object.assign(window, { look: {
   /** Puts a character on the head; `weights` are morphs, `head` is yaw, pitch and roll in radians. */
   async set(data: unknown, weights: Record<string, number> = {}, head = [0, 0, 0]) {
     const c = clean(data);
-    shaper.set(c.base, c.shape);
+    await shaper.set(c.base, c.shape, c.person);
     face.setColors(c.colors);
     hair.setColor(c.colors.hair);
     await Promise.all([hair.setStyle(c.hair), hair.setBrows(c.brows)]);

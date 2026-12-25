@@ -1,10 +1,11 @@
 // The Character side of the panel. It is built from the catalogs, so whatever heads, sliders, styles and voices
 // there are simply appear. Keeps the character, its history, the controls and the head in step.
 
-import { clean, CLAY, decode, encode, saveCharacter, type Character } from './character';
-import { alike, CLAYS, createHistory, EYES, HAIRS, randomCharacter, withOwn, withSex, withShape, type Parts, type Sex } from './creator-logic';
+import { clean, CLAY, decode, encode, PERSON, saveCharacter, type Character } from './character';
+import { alike, CLAYS, createHistory, EYES, HAIRS, randomCharacter, withOwn, withPhotos, withSex, withShape, type Parts, type Sex } from './creator-logic';
 import type { Face } from './face';
 import { BROWS, HAIR, type Hair } from './hair';
+import type { Answer, Question, Shot } from './photo/worker';
 import { createSculptor } from './sculpt';
 import type { Shaper, Slider } from './shape';
 import type { Stage } from './stage';
@@ -23,6 +24,7 @@ const MIDDLE = 0.05;   // a slider dragged this close to the middle is in the mi
 const DOUBLE = 500;    // ms between the two presses of a double click
 const SEEN = 'sculpt-hint';
 const SAVED = 'Saved in this browser. A code takes it to another one.';
+const MANY = 12;       // photos: more would not make the head any better, only slower
 
 type Tags = HTMLElementTagNameMap;
 function el<K extends keyof Tags>(tag: K, props?: Partial<Tags[K]>, ...inside: (Node | string)[]): Tags[K] {
@@ -92,7 +94,7 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
   const controls: ((c: Character) => void)[] = []; // each shows its own part of the character
 
   let worn: Partial<Character> = {};
-  const lost = { hair: el('output', { className: 'note wrong' }), brows: el('output', { className: 'note wrong' }) };
+  const lost = { base: el('output', { className: 'note wrong' }), hair: el('output', { className: 'note wrong' }), brows: el('output', { className: 'note wrong' }) };
   async function dress(which: 'hair' | 'brows', id: string) {
     if (id === worn[which]) return;
     lost[which].value = '';
@@ -105,7 +107,13 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
   }
   /** Puts a character on the head: only what is new, because a style has to be loaded and a shape computed. */
   function wear(c: Character) {
-    if (c.base !== worn.base || c.shape !== worn.shape) shaper?.set(c.base, c.shape);
+    if (c.base !== worn.base || c.shape !== worn.shape || c.person !== worn.person) {
+      lost.base.value = '';
+      shaper?.set(c.base, c.shape, c.person)?.catch(() => {
+        lost.base.value = 'The head from photos could not be loaded. Choose it again to try once more.';
+        worn = { ...worn, base: '' };
+      });
+    }
     void dress('hair', c.hair);
     void dress('brows', c.brows);
     hair.setColor(c.colors.hair);
@@ -181,7 +189,7 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
   }
 
   const sliders = new Map<string, HTMLInputElement>();
-  function slider({ id, label, low, high }: Slider) {
+  function slider({ id, label, low, high }: Pick<Slider, 'id' | 'label' | 'low' | 'high'>) {
     const input = el('input', { type: 'range', id: `slider-${id}`, min: '-1', max: '1', step: '0.01' });
     let gesture = 0, pressed = -Infinity, dragged = false, waits = false;
     const move = (to: number, on = false) => change(withShape(now, { [id]: to }), !on && `${id} ${gesture}`);
@@ -216,6 +224,114 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
     });
     sliders.set(id, input);
     return row;
+  }
+
+  // The head from photos. They are looked at in this tab, and all that the character keeps is how far the head is from the average one.
+  const taken = new Map<string, Shot[]>(), none: Shot[] = []; // by `person`: so they go along with the steps back and forth
+  const shotsOf = (c: Character) => taken.get(String(c.person)) ?? none;
+  function photos() {
+    const files = el('input', { type: 'file', accept: 'image/*', multiple: true });
+    const from = button({}), bar = el('progress', { ariaLabel: 'Looking at the photos' }), shown = el('fieldset', { className: 'shots', ariaLabel: 'Photos' });
+    const news = el('output', { className: 'note' }), strength = slider({ id: 'strength', label: 'Strength', low: 'Average face', high: 'Caricature' });
+    let worker: Worker | undefined, isNew = true, drawn: Shot[] | undefined;
+    const say = (text: string, wrong = false) => {
+      if (news.value !== text) news.value = text; // or a screen reader says it with every step of the download
+      news.classList.toggle('wrong', wrong);
+    };
+    const pick = (other: boolean) => {
+      isNew = other;
+      files.value = ''; // or the same file twice would be no news
+      files.click();
+    };
+    const end = () => {
+      worker?.terminate();
+      worker = undefined;
+    };
+    function look(all: (File | Shot)[]) {
+      const asked = all.slice(0, MANY), { vertices, scale } = shaper!.catalog;
+      const mine = worker = new Worker(new URL('./photo/worker.ts', import.meta.url), { type: 'module' });
+      mine.onmessage = ({ data }: MessageEvent<Answer>) => {
+        if (worker !== mine) return; // it was cancelled, and this was on its way
+        if ('doing' in data) {
+          bar.value = data.share;
+          return say(data.doing === 'load' ? 'Loading the face finder, only this once…' : 'Looking at the photos…');
+        }
+        end();
+        if ('failed' in data) {
+          show();
+          return say(data.failed === 'load' ? 'The face finder could not be loaded. Check the connection and try again.' : 'This browser could not look at the photos.', true);
+        }
+        const good = data.shots.filter(s => typeof s === 'object'), known = asked.filter(p => !(p instanceof File)).length;
+        if (data.person && (good.length > known || known === asked.length)) { // a new one is of use, or one was taken away
+          if (sculptor?.enabled) { // lets go of what is being pulled: that was the head before
+            sculptor.enabled = false;
+            sculptor.enabled = true;
+          }
+          const next = withPhotos(now, data.person, isNew, BROWS);
+          taken.set(String(next.person), good);
+          change(next);
+        } else show();
+        const wrong = data.shots.flatMap((s, i) => {
+          if (typeof s === 'object') return [];
+          const { name } = asked[i] as File;
+          return s === 'no face' ? `No face found in ${name}.` : `This browser cannot open ${name}. As a JPEG it would work.`;
+        });
+        if (wrong.length) say(wrong.join(' '), true);
+      };
+      mine.onerror = () => {
+        end();
+        show();
+        say('This browser could not look at the photos.', true);
+      };
+      mine.postMessage({ photos: asked, vertices, scale } satisfies Question);
+      bar.removeAttribute('value');
+      say('Looking at the photos…');
+      from.focus({ preventScroll: true }); // what was pressed may be gone afterwards
+      show();
+    }
+    files.onchange = () => look([...isNew ? [] : shotsOf(now), ...files.files!]);
+    from.onclick = () => {
+      if (!worker) return pick(true);
+      end();
+      show();
+    };
+    controls.push(c => {
+      const shots = shotsOf(c), on = c.base === PERSON, busy = String(!!worker);
+      if (from.dataset.busy !== busy) from.replaceChildren(...worker ? ['Cancel'] : [icon('photo'), 'From photos…']);
+      from.dataset.busy = busy;
+      bar.hidden = !worker;
+      strength.hidden = !on;
+      shown.hidden = !on || !shots.length;
+      shown.disabled = !!worker;
+      if (!worker) say(!on ? 'A front view is enough, a side view helps. Photos never leave this browser. The first time loads about 45 MB.'
+        : shots.length > 1 ? `Made from ${shots.length} photos.` : shots.length ? 'Made from one photo. A side view brings it closer.' : 'Photos are not kept, only this head.');
+      if (shots === drawn) return;
+      drawn = shots;
+      shown.replaceChildren(...shots.map((shot, i) => {
+        const picture = el('img', { src: shot.picture, alt: '' });
+        return shots.length < 2 ? picture : button({ ariaLabel: `Remove photo ${i + 1}`, title: 'Remove', onclick: () => {
+          isNew = false;
+          look(shots.filter(s => s !== shot));
+        } }, picture, icon('remove'));
+      }), ...shots.length < MANY ? [button({ ariaLabel: 'Add photos of the same person', title: 'Add photos of the same person', onclick: () => pick(false) }, icon('add'))] : []);
+    });
+    return el('fieldset', { className: 'photos' }, el('legend', { className: 'unseen' }, 'From photos'), from, bar, shown, news, strength);
+  }
+  /** The tile that brings that head back, with the face from the first photo while there is one. */
+  function personTile() {
+    const input = el('input', { type: 'radio', name: 'base', value: PERSON, onclick: () => change({ ...now, base: PERSON }, 'base') });
+    const image = el('img', { alt: '' }), tile = el('label', {}, input, el('span', {}, 'From photos'));
+    controls.push(c => {
+      const picture = shotsOf(c)[0]?.picture;
+      tile.hidden = !c.person;
+      input.checked = c.base === PERSON;
+      if (!picture) image.remove();
+      else if (image.src !== picture || !image.isConnected) {
+        image.src = picture;
+        input.after(image);
+      }
+    });
+    return tile;
   }
 
   function colors(which: keyof Character['colors'], legend: string, all: readonly { label: string; color: string }[]) {
@@ -320,7 +436,10 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
   cancel.onclick = () => enter(false);
   code.onpaste = () => setTimeout(use); // when the text has arrived
   code.onkeydown = event => {
-    if (event.key === 'Enter') use();
+    if (event.key === 'Enter') {
+      event.preventDefault(); // or it would press the button that gets the focus
+      use();
+    }
     if (event.key === 'Escape') enter(false);
   };
   reset.onclick = () => change(clean(CLAY));
@@ -329,7 +448,11 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
   const choice = el('fieldset', { className: 'choice' }, el('legend', { className: 'unseen' }, 'Sex'), ...(['female', 'male'] as const).map(which => {
     const input = el('input', { type: 'radio', name: 'sex', value: which });
     // Not onchange: on the clay head one of them can be chosen already, and is still to bring its head.
-    input.onclick = () => { if (sexOf(now) !== which) change(withSex(now, which, parts), 'sex'); };
+    input.onclick = () => {
+      if (sexOf(now) === which) return;
+      sex = which; // the head from photos does not tell
+      change(withSex(now, which, parts), 'sex');
+    };
     controls.push(() => { input.checked = sex === which; });
     return el('label', {}, input, el('span', {}, which === 'female' ? 'Female' : 'Male'));
   }));
@@ -361,8 +484,10 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
     step(event.shiftKey ? 'redo' : 'undo');
   });
 
+  const heads = pictures('base', 'Heads', parts.bases, 'faces/');
+  heads.firstChild!.after(personTile());
   const panes = [
-    add('Head', undefined, ...shaper ? [el('div', { className: 'row' }, choice, random), pictures('base', 'Heads', parts.bases, 'faces/')]
+    add('Head', undefined, ...shaper ? [el('div', { className: 'row' }, choice, random), photos(), lost.base, heads]
       : [el('p', { className: 'wrong' }, 'The heads could not be loaded, so this one keeps its shape. Everything else works. Reload the page to try again.')],
     codes, note),
     ...[...new Set(parts.sliders.map(s => s.group))].map(group => {

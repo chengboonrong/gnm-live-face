@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
+import { PERSON } from './character';
 import { readFace } from './face.fixture';
+import ways from './photo/person.json' with { type: 'json' };
 import { createShaper, type Catalog } from './shape';
 
 const scale = 1e-5, vertices = 17821, eye = 12466; // the first vertex of the left eye
@@ -101,7 +103,47 @@ test('a blink closes taller eyes too, and nobody has to know', async () => {
   expect(real![names!.eyes_closed_l]).toBe(1);
 });
 
+/** person.bin with an average head that has everything 10 units along x, y and z; people differ in vertex 10: first along x, then along y. */
+function madeOfPeople() {
+  const all = new Int16Array(3 * vertices * ways.length).fill(10, 0, 3 * vertices);
+  all[3 * vertices + 30] = all[6 * vertices + 31] = 100;
+  return all.buffer;
+}
+
+test('the head from photos is the average one, and so much of each way in which people differ', async () => {
+  const face = await readFace(), { catalog, data } = made(), skin = face.parts[0].geometry.attributes.position, { bones } = face.parts[0].skeleton;
+  let asked = 0;
+  const shaper = createShaper(face, catalog, data, async () => {
+    if (!asked++) throw new Error('no connection');
+    return madeOfPeople();
+  });
+  const clay = [skin.getX(10), skin.getY(10)], neck = bones[0].position.y, off = () => [skin.getX(10), skin.getY(10)].map((x, i) => Math.round((x - clay[i]) / scale));
+  shaper.set('other', {});
+  await expect(shaper.set(PERSON, {}, [1])).rejects.toThrow('no connection');
+  const before = shaper.set(PERSON, {}, [1, 2]), last = shaper.set(PERSON, { eyes: 0.5 }, [1, -2]);
+  expect(off()).toEqual([40, 40]); // as it was, until they are there
+  await Promise.all([before, last]);
+  expect([asked, ...off()]).toEqual([2, 10 + 100 + 50, 10 - 200]);
+  // From now on at once.
+  expect(shaper.set(PERSON, { strength: 0.5 }, [1, -2])).toBeUndefined();
+  expect(off()).toEqual([10 + 150, 10 - 300]);
+  expect(bones[0].position.y - neck).toBeCloseTo(ways[0].joints[1] + 1.5 * (ways[1].joints[1] - 2 * ways[2].joints[1]), 6);
+  shaper.set(PERSON, { strength: -1 }, [1, -2]);
+  expect(off()).toEqual([10, 10]);
+  shaper.set(PERSON, {}); // nobody knows who
+  expect(off()).toEqual([0, 0]);
+});
+
+test('a head that is chosen while the one from photos is loading stays', async () => {
+  const face = await readFace(), { catalog, data } = made(), skin = face.parts[0].geometry.attributes.position, clay = skin.getX(10);
+  const shaper = createShaper(face, catalog, data, async () => madeOfPeople()), late = shaper.set(PERSON, {}, [1]);
+  shaper.set('other', {});
+  await late;
+  expect(skin.getX(10) - clay).toBeCloseTo(0.0004, 6);
+});
+
 test('refuses the shapes of another head', async () => {
   const face = await readFace(), { catalog, data } = made();
   expect(() => createShaper(face, { ...catalog, vertices: vertices - 1 }, data)).toThrow(/another head/);
+  await expect(createShaper(face, catalog, data, async () => new ArrayBuffer(600)).set(PERSON, {}, [1])).rejects.toThrow(/another head/); // a page that says "not found"
 });

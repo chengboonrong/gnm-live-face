@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clean, CLAY, decode, encode, type Character } from './character';
+import { clean, CLAY, decode, encode, PERSON, type Character } from './character';
 
 const mine: Character = {
   base: 'f3', shape: { face_width: -0.42, nose_2: 1 }, hair: 'bob', brows: 'soft',
@@ -22,6 +22,20 @@ test('a code is short: hundredths are enough and the middle is left out', () => 
 
 test.each(['', 'hello', 'test', '🙂', btoa('123'), btoa('null'), btoa('{}'), btoa('[]'), btoa('{"base":7}'), encode(mine).slice(0, 80)])(
   '%j is not a character', code => expect(decode(code)).toBeUndefined());
+
+test('the head from photos goes along, also under another one', () => {
+  const person = Array.from({ length: 25 }, (_, i) => Math.sin(i) * 3), short = person.map(x => Math.round(100 * x) / 100);
+  const c = decode(encode({ ...mine, base: PERSON, person }))!;
+  expect(c).toEqual({ ...mine, base: PERSON, person: short });
+  expect(decode(encode({ ...c, base: 'f3' }))).toEqual({ ...mine, person: short });
+  expect(encode({ ...mine, base: PERSON, person }).length).toBeLessThan(700);
+  expect(clean({ base: PERSON, person: [99, -99] }).person).toEqual([6, -6]);
+});
+
+test.each([undefined, [], 'abc', [1, '2'], [1, null], [NaN], new Array(100).fill(0)])('without numbers that make a head, as in %j, it is the clay one', person => {
+  expect(clean({ base: PERSON, person })).toEqual(clean({}));
+  expect(clean({ base: 'f3', person })).toEqual(clean({ base: 'f3' }));
+});
 
 test('what does not fit becomes the default', () => {
   expect(clean('nonsense')).toEqual({ ...CLAY, own: [] });

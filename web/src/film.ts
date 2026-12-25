@@ -129,7 +129,7 @@ async function cast(random: () => number) {
   return {
     face, mixer, life, turn, asleep,
     async wear(c: Character) {
-      shaper.set(c.base, c.shape);
+      await shaper.set(c.base, c.shape, c.person);
       face.setColors(c.colors);
       hair.setColor(c.colors.hair);
       await Promise.all([hair.setStyle(c.hair), hair.setBrows(c.brows)]);

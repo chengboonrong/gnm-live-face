@@ -398,6 +398,13 @@ def bases(slider):
         yield id, f"{sex.capitalize()} {id[1:]}", sex, d
 
 
+def moves(d):
+    """What else a shape moves: the joints, and how far the lids have to go."""
+    joints = head.joint_regressor @ d
+    joints[2:4] = moved(d[BALLS[0]], _ball)[1] * [[1, 1, 1], FLIP]
+    return {"joints": (np.round(joints, 7) + 0.0).ravel().tolist(), "lids": (np.round(lids(d), 4) + 0.0).tolist()}
+
+
 def bake(folder):
     blob, catalog, slider = bytearray(), {"vertices": len(ORDER), "scale": SCALE, "bases": [], "sliders": []}, {}
 
@@ -406,11 +413,6 @@ def bake(folder):
         assert np.array_equal(packed, values), "out of the range of 16 bits"
         blob.extend(packed.tobytes())
         return at
-
-    def moves(d):
-        joints = head.joint_regressor @ d
-        joints[2:4] = moved(d[BALLS[0]], _ball)[1] * [[1, 1, 1], FLIP]
-        return {"joints": (np.round(joints, 7) + 0.0).ravel().tolist(), "lids": (np.round(lids(d), 4) + 0.0).tolist()}
 
     for id, label, group, low, high, d in sliders():
         slider[id] = d = settle(d)

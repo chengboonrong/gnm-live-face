@@ -1,8 +1,11 @@
 // Gives the head another shape: one of the base heads, and the sliders on top of it. The numbers
-// come from tools/bake_faces.py. Everything is linear, so a shape is a sum of offsets.
+// come from tools/bake_faces.py. Everything is linear, so a shape is a sum of offsets. Also the head from photos:
+// it is the average one, and some of every way in which people differ from it (tools/bake_photo.py).
 
 import * as THREE from 'three';
+import { PERSON } from './character';
 import type { Face } from './face';
+import ways from './photo/person.json' with { type: 'json' };
 
 export interface Base { id: string; label: string; sex: 'female' | 'male' | 'any'; at: number; joints: number[]; lids: [number, number] }
 export interface Slider { id: string; label: string; group: string; low: string; high: string; at: number; count: number; joints: number[]; lids: [number, number] }
@@ -25,18 +28,20 @@ export interface Shaper {
   readonly catalog: Catalog;
   /** Of catalog.sliders, in the same order. */
   readonly offsets: readonly Offsets[];
-  /** Cheap enough for every step of a drag. An unknown base is the clay head; unknown sliders do nothing. */
-  set(base: string, shape: Readonly<Record<string, number>>): void;
+  /** Cheap enough for every step of a drag. An unknown base is the clay head; unknown sliders do nothing. `person` is what
+   *  the base PERSON looks like, and the slider `strength` how much so: at -1 it is the average head, at 1 twice as far from
+   *  it. The first time, that has to be loaded: then there is something to wait for, and until then the head stays as it is. */
+  set(base: string, shape: Readonly<Record<string, number>>, person?: readonly number[]): Promise<void> | undefined;
   /** For what sits on the skin. */
   onChange(listener: () => void): void;
 }
 
+async function get(name: string) {
+  const response = await fetch(import.meta.env.BASE_URL + name);
+  if (!response.ok) throw new Error(`Could not load ${name}`);
+  return response;
+}
 export async function loadShaper(face: Face): Promise<Shaper> {
-  const get = async (name: string) => {
-    const response = await fetch(import.meta.env.BASE_URL + name);
-    if (!response.ok) throw new Error(`Could not load ${name}`);
-    return response;
-  };
   const [catalog, data] = await Promise.all([
     get('faces.json').then(r => r.json() as Promise<Catalog>), get('faces.bin').then(r => r.arrayBuffer()),
   ]);
@@ -61,7 +66,7 @@ function vertexNormals(p: Float32Array, triangles: Uint32Array, n: Float32Array)
   }
 }
 
-export function createShaper(face: Face, catalog: Catalog, data: ArrayBuffer): Shaper {
+export function createShaper(face: Face, catalog: Catalog, data: ArrayBuffer, people = () => get('person.bin').then(r => r.arrayBuffer())): Shaper {
   // All parts in one row, as in faces.bin.
   const length = catalog.vertices * 3;
   const geometries = face.parts.map(part => part.geometry);
@@ -98,8 +103,31 @@ export function createShaper(face: Face, catalog: Catalog, data: ArrayBuffer): S
   for (const part of face.parts) part.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.2, 0), 0.4);
   const listeners: (() => void)[] = [];
 
-  function set(id: string, shape: Readonly<Record<string, number>>) {
-    const base = bases.find(b => b.id === id) ?? bases[0], { by: offset } = base;
+  let known: Int16Array | undefined, coming: Promise<void> | undefined, calls = 0; // person.bin: the average head, then the ways
+  let last: { person: readonly number[]; strength: number; by: Float32Array; joints: number[]; lids: number[]; clay: boolean } | undefined;
+  const load = () => coming ??= people().then(data => {
+    if (data.byteLength !== 2 * length * ways.length) throw new Error('person.bin belongs to another head');
+    known = new Int16Array(data);
+  }).catch(error => {
+    coming = undefined; // the next one tries again
+    throw error;
+  });
+  function fromPhotos(all: Int16Array, person: readonly number[], strength: number) {
+    if (last?.person === person && last.strength === strength) return last; // while other sliders move
+    const by = new Float32Array(length), joints = new Array<number>(12).fill(0), lids = [0, 0];
+    ways.forEach((way, i) => {
+      const w = i ? strength * (person[i - 1] ?? 0) : 1;
+      for (let k = 0, at = i * length; k < length; k++) by[k] += w * all[at++];
+      way.joints.forEach((x, k) => { joints[k] += w * x; });
+      way.lids.forEach((x, k) => { lids[k] += w * x; });
+    });
+    return last = { person, strength, by, joints, lids, clay: false };
+  }
+
+  function set(id: string, shape: Readonly<Record<string, number>>, person?: readonly number[]): Promise<void> | undefined {
+    const call = ++calls, own = id === PERSON && person;
+    if (own && !known) return load().then(() => { if (call === calls) set(id, shape, person); });
+    const base = own ? fromPhotos(known!, person, 1 + (shape.strength ?? 0)) : bases.find(b => b.id === id) ?? bases[0], { by: offset } = base;
     const { position, normal } = now, { scale } = catalog;
     let same = base.clay, [left, right] = base.lids;
     for (let i = 0; i < length; i++) position[i] = clay.position[i] + offset[i] * scale;

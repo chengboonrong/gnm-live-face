@@ -41,12 +41,13 @@ The other pages need no key:
 Open the **Character** tab of the live page.
 
 - Start from one of six female and six male heads, or from the clay one it was before.
+- Or start from photos. One from the front is enough, a side view brings it closer, and everything below works on top. The photos never leave your browser; the first time, it loads about 45 MB, most of it Google's landmark model from Hugging Face. Use photos of yourself, or of people who agree to it.
 - 38 sliders shape the face, brows, eyes, nose, mouth and ears. Or take hold of the face and pull: it follows your hand, and the sliders move along.
 - 14 hairstyles and 4 kinds of eyebrows, in the same clay. Colours for the clay, the hair and the eyes.
 - 24 voices. Press play and the head says a sentence in that voice, without a key.
 - Undo, compare with before, roll a random head, or copy a code that brings yours back in another browser.
 
-It all stays in your browser. The code holds the settings and nothing else.
+It all stays in your browser. The code holds the settings and nothing else: the shape of a head from photos, but no photo.
 
 ## Your key
 
@@ -83,16 +84,18 @@ Most of these voices were reading aloud. In free talk, expect about 88%. The ali
 
 - **Shapes.** The heads and the sliders come from GNM's own statistics of real faces (`tools/bake_faces.py`). A slider is the most likely change of a real face that moves one measure, such as the width of the nose, and leaves the others alone.
 - **Pulling.** A small least-squares search finds the few sliders that bring the point you hold to your pointer (`web/src/sculpt.ts`), after [Lewis and Anjyo's direct manipulation of blendshapes](https://doi.org/10.1109/MCG.2010.41).
+- **Photos.** Google's landmark model finds 729 points in each photo, in a worker, so the head goes on talking (`web/src/photo/worker.ts`). Least squares then finds the one head that fits all photos, together with the camera, the pose and the expression in each (`fit.ts`). It can be any mixture of the 25 ways in which GNM's people differ most (`tools/bake_photo.py`). On 100 made-up people, the face was 2.3 mm off on average from one front view and 1.9 mm from five photos. The clay head is 3.4 mm off.
 - **Hair.** Every lock is a curve on the scalp with clay swept along it (`tools/bake_hair.py`). It hangs on the nearest points of the skin, so it fits every head, and the brows move with the face (`web/src/hair.ts`).
 
 ## Limits
 
 - English only.
+- Photos give the shape only: hair, brows and colours are up to you. The numbers above come from made-up people, so expect less from photos of real ones.
 - With several sliders at their very ends, an eyeball or the teeth can touch the skin.
 - Moods come from single words, so irony and context can fool them.
 - The services have more voices than the 24 here. To add one, record about a minute of it, time it with `tools/align.py`, fit it with `tools/bake_voice.py`, and list it in `web/src/voices.ts`.
 - The voice plays 0.15 s late, so that lips and sound meet, unless the loudspeaker is later than that anyway.
-- Tested in Chrome on one Mac, typed and by microphone. Other browsers and very long sessions are untested.
+- Tested in Chrome on one Mac, typed and by microphone. Very long sessions are untested, and so are other browsers, except that photos also work in Firefox and in Safari's engine.
 
 ## Develop
 
@@ -102,7 +105,7 @@ npm test
 npx tsc --noEmit
 ```
 
-The tools rebuild what the page loads, and say at the top what they need: `tools/bake_glb.py` the head from Google's data, `bake_faces.py` the other heads and the sliders, `bake_hair.py` the hair and brows, `bake_voice.py` the voices, and `bake_words.py` the dictionary. `web/look.html` takes the small pictures in the menus. [film/README.md](film/README.md) covers the preview film.
+The tools rebuild what the page loads, and say at the top what they need: `tools/bake_glb.py` the head from Google's data, `bake_faces.py` the other heads and the sliders, `bake_photo.py` what a head from photos is made of, `bake_hair.py` the hair and brows, `bake_voice.py` the voices, and `bake_words.py` the dictionary. `web/look.html` takes the small pictures in the menus. [film/README.md](film/README.md) covers the preview film.
 
 ## Licence
 

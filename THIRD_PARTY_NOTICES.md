@@ -4,9 +4,9 @@ The MIT licence in `LICENSE` covers this project's own code. These parts belong 
 
 ## In this repository
 
-### GNM Head: `web/public/gnm_head.glb`, `web/public/faces.json`, `faces.bin`, `faces/` and `hair/`
+### GNM Head: `web/public/gnm_head.glb`, `web/public/faces.json`, `faces.bin`, `person.bin`, `faces/` and `hair/`, and the `.json` files in `web/src/photo/`
 Google LLC, Apache License 2.0 (`LICENSES/Apache-2.0.txt`). Source: [google/gnm](https://github.com/google/gnm), model data [google/gnm-v4](https://huggingface.co/google/gnm-v4), and for the head shapes [google/gnm-v3](https://huggingface.co/google/gnm-v3).
-Modified: `tools/bake_glb.py` converts the OpenXR head to glTF with 68 morph targets and a four-joint skin. Pose correctives are left out. `tools/bake_faces.py` makes other head shapes and sliders from the statistics in version 3, and `tools/bake_hair.py` models hair and eyebrows on the head's surface. The small pictures in `faces/` and `hair/` show the results.
+Modified: `tools/bake_glb.py` converts the OpenXR head to glTF with 68 morph targets and a four-joint skin. Pose correctives are left out. `tools/bake_faces.py` makes other head shapes and sliders from the statistics in version 3, `tools/bake_photo.py` the ways in which people differ, and `tools/bake_hair.py` models hair and eyebrows on the head's surface. The small pictures in `faces/` and `hair/` show the results.
 This project is not affiliated with or endorsed by Google.
 
 ### Test clip: `web/public/test/speech.wav`
@@ -82,6 +82,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - [three.js](https://github.com/mrdoob/three.js), MIT
 - [HeadAudio](https://github.com/met4citizen/HeadAudio), MIT, including its `model-en-mixed` lip-sync model
+- [LiteRT.js](https://github.com/google-ai-edge/LiteRT), Google LLC, Apache License 2.0
+
+## Loaded by the page with the first photo
+
+- [GLR](https://huggingface.co/google/glr-v4), the landmark model `glr_head_small` v4.0, Google LLC, Apache License 2.0, unmodified. `web/src/photo/landmarks.ts` takes the same steps as the official Python code in [google/gnm](https://github.com/google/gnm).
 
 ## Used to make the film, not included
 

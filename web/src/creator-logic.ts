@@ -1,7 +1,7 @@
 // What the character creator decides without the page: the steps back and forth, what goes with a sex,
 // and what a believable head is.
 
-import type { Character, Own } from './character';
+import { clean, PERSON, type Character, type Own } from './character';
 import type { HairStyle } from './hair';
 import type { Base, Slider } from './shape';
 import type { Service, VoiceOption } from './voices';
@@ -59,16 +59,26 @@ export function withShape(c: Character, moved: Readonly<Record<string, number>>)
 /** Chosen by the user, so it stays when the sex changes. */
 export const withOwn = (c: Character, part: Own): Own[] => [...(c.own ?? []).filter(p => p !== part), part];
 
-/** The first head of this sex, with hair, brows and voices to match, except for those the user has chosen. */
+/** The first head of this sex, or still the one from photos, with hair, brows and voices to match, except for those the user has chosen. */
 export function withSex(c: Character, sex: Sex, parts: Parts): Character {
   const first = (part: Own, all: readonly { id: string; sex?: string }[], now: string) => c.own?.includes(part) ? now
     : (all.find(x => x.sex === sex) ?? all.find(x => x.id !== 'none'))?.id ?? now;
   return {
     ...c,
-    base: parts.bases.find(b => b.sex === sex)?.id ?? c.base,
+    base: (c.base !== PERSON && parts.bases.find(b => b.sex === sex)?.id) || c.base,
     hair: first('hair', parts.hair, c.hair), brows: first('brows', parts.brows, c.brows),
     voice: { gemini: first('gemini', parts.voices.gemini, c.voice.gemini), gpt: first('gpt', parts.voices.gpt, c.voice.gpt) },
   };
+}
+
+/** The head that came out of photos. A new one starts without sliders, also those that were moved while it was made: they were for
+ *  the head before. And photos only tell the shape, so it gets brows if it has none and nobody wanted that. */
+export function withPhotos(c: Character, person: readonly number[], isNew: boolean, brows: Parts['brows']): Character {
+  const bare = c.brows === 'none' && !c.own?.includes('brows');
+  return clean({
+    ...c, base: PERSON, person,
+    ...isNew && { shape: {}, brows: (bare && brows.find(b => b.id !== 'none' && !b.sex)?.id) || c.brows },
+  });
 }
 
 /** `goes` names the hair and the eyes that go with a clay. */

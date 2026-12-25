@@ -153,6 +153,17 @@ header:has(~ .panel) { z-index: -1; } /* behind the picture, so that hair and cl
 .choice span { display: grid; place-items: center; min-height: calc(var(--row) - 4px); color: var(--soft); border-radius: 6px; }
 .choice :checked + span { color: #383630; background: #fffdf8; box-shadow: 0 0 0 1px var(--line); }
 .choice :focus-visible + span { outline: 2px solid var(--clay); outline-offset: 2px; }
+.photos { display: grid; gap: 8px; }
+.photos > button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.photos progress { width: 100%; accent-color: var(--clay); }
+.photos .note { overflow-wrap: anywhere; } /* names of files */
+.shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.shots img { display: block; width: 52px; height: 52px; border-radius: 8px; }
+.panel .shots button { display: grid; place-items: center; position: relative; min-width: 52px; min-height: 52px; padding: 0; color: var(--soft); }
+.panel .shots button:has(img) { border: 0; }
+.shots button:enabled:hover svg { color: var(--clay); }
+.panel .shots:disabled { opacity: 1; } /* its buttons fade already */
+.shots img + svg { position: absolute; top: -5px; right: -5px; background: #fffdf8; border: 1px solid var(--line); border-radius: 50%; }
 .pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px 8px; }
 .pictures legend { margin-bottom: 8px; }
 .pictures label { display: grid; align-content: start; gap: 5px; font-size: 12px; text-align: center; overflow-wrap: anywhere; color: var(--soft); border-radius: 8px; }

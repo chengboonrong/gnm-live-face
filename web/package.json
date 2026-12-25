@@ -8,6 +8,7 @@
     "test": "vitest run --testTimeout=30000"
   },
   "dependencies": {
+    "@litertjs/core": "^2.6.0",
     "@met4citizen/headaudio": "^1.1.0",
     "three": "^0.188.0"
   },
