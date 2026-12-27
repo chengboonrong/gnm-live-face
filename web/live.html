@@ -19,7 +19,7 @@
       <symbol id="stop" viewBox="0 0 16 16"><path class="solid" d="M4.5 4.5h7v7h-7z" /></symbol>
     </svg>
     <canvas role="img" aria-label="Talking clay head"></canvas>
-    <header>GNM Live Voice <output id="fps"></output></header>
+    <header>GNM Live Voice <output id="fps" aria-live="off"></output></header>
     <p id="hint" hidden>Pull on the face to shape it, drag beside it to turn.</p>
     <span id="region" aria-hidden="true" hidden></span>
     <section class="panel" aria-label="Controls">
@@ -47,7 +47,7 @@
         <label class="check"><input type="checkbox" id="text-only" /> Start without microphone</label>
         <label class="row" title="Right if the lips run ahead of the sound: some wireless speakers play later than they say. Left if they trail it, as on a mirrored TV.">Lip delay
           <input type="range" id="delay" min="-1" max="2" step="0.02" />
-          <output id="delay-value"></output>
+          <output id="delay-value" aria-hidden="true"></output>
         </label>
         <output id="error" role="alert"></output>
         <div id="transcript" aria-label="Transcript" role="log"></div>

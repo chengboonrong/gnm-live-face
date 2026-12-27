@@ -105,6 +105,7 @@ async function main() {
   }
   function showDelay() {
     delayValue.value = `${Number(delay.value) < 0 ? '−' : '+'}${Math.abs(Number(delay.value)).toFixed(2)} s`;
+    delay.ariaValueText = delayValue.value;
   }
 
   function onState(next: VoiceState) {

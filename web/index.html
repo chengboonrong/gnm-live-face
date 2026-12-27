@@ -8,12 +8,12 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas aria-label="Interactive GNM head"></canvas>
+    <canvas role="img" aria-label="Interactive GNM head"></canvas>
     <header>
       <svg width="30" height="30" viewBox="-16 -16 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
         <circle r="14"/><ellipse rx="7" ry="14"/><ellipse rx="14" ry="6"/>
       </svg>
-      GNM Head <output id="fps"></output>
+      GNM Head <output id="fps" aria-live="off"></output>
     </header>
     <div role="status">Loading head…</div>
     <footer>Drag to orbit <span>Scroll to zoom</span> Right-drag to pan</footer>

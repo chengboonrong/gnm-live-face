@@ -62,7 +62,7 @@ export function tabs(list: HTMLElement, shown: (tab: HTMLElement, again: boolean
   list.addEventListener('keydown', event => {
     const them = all(), at = them.indexOf(event.target as HTMLElement);
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: -1 }[event.key];
-    if (to === undefined || event.altKey || event.ctrlKey || event.metaKey) return; // with those it is the browser's
+    if (at < 0 || to === undefined || event.altKey || event.ctrlKey || event.metaKey) return; // with those it is the browser's
     event.preventDefault();
     const tab = them.at(to % them.length)!;
     tab.focus();
@@ -140,6 +140,7 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
     show();
   }
   function step(way: 'undo' | 'redo') {
+    if (!(way === 'undo' ? history.canUndo : history.canRedo)) return;
     now = history[way]();
     saveCharacter(now);
     show();
@@ -462,16 +463,25 @@ export function createCreator(root: HTMLElement, saved: Character, { stage, turn
 
   const undo = button({ className: 'icon', ariaLabel: 'Undo', title: 'Undo', ariaKeyShortcuts: 'Meta+Z Control+Z', onclick: () => step('undo') }, icon('undo'));
   const redo = button({ className: 'icon', ariaLabel: 'Redo', title: 'Redo', ariaKeyShortcuts: 'Meta+Shift+Z Control+Shift+Z', onclick: () => step('redo') }, icon('redo'));
-  const compare = button({ title: 'Hold to see the head as it was when you came here' }, 'Compare');
+  const compare = button({ ariaPressed: 'false', title: 'Hold to see the head as it was when you came here' }, 'Compare');
   const look = (on: boolean) => {
+    if (on && compare.ariaDisabled === 'true') return;
     if (on === back) return;
     back = on;
     compare.ariaPressed = String(on);
     show();
   };
-  compare.onpointerdown = event => { compare.setPointerCapture(event.pointerId); look(true); };
+  compare.onpointerdown = event => {
+    if (compare.ariaDisabled === 'true') return;
+    compare.setPointerCapture(event.pointerId);
+    look(true);
+  };
   compare.onlostpointercapture = compare.onkeyup = compare.onblur = () => look(false);
-  compare.onkeydown = event => { if (event.key === ' ' || event.key === 'Enter') look(true); };
+  compare.onkeydown = event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    look(true);
+  };
   compare.oncontextmenu = event => event.preventDefault(); // a long press on a phone
   controls.push(() => { // not `disabled`: the button that is being pressed would lose the focus
     undo.ariaDisabled = String(!history.canUndo);

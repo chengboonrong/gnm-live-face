@@ -28,6 +28,7 @@ async function main() {
   let source: AudioBufferSourceNode | undefined;
 
   document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach(button => {
+    button.disabled = false;
     button.onclick = async () => {
       await ctx.resume();
       if (source) {
