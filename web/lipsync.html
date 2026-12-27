@@ -8,17 +8,27 @@
     <link rel="stylesheet" href="/src/style.css" />
     <style>
       .controls { position: fixed; right: 24px; top: 24px; display: grid; gap: 8px; width: 260px; }
-      .controls button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #38363033; background: #fffdf8; cursor: pointer; }
+      .controls button { font: inherit; color: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #38363033; background: #fffdf8; cursor: pointer; }
+      .controls button:enabled:hover { border-color: #a65333; }
+      .controls button:disabled { opacity: 0.55; cursor: default; }
+      .controls button:focus-visible { outline: 2px solid #a65333; outline-offset: 2px; }
       .controls output { font: 12px ui-monospace, monospace; }
       #sound { font-size: 28px; font-weight: 600; }
+      @media (pointer: coarse) {
+        .controls button { min-height: 44px; }
+      }
+      @media (max-width: 759px) {
+        .controls { inset: auto 12px 12px; width: auto; gap: 6px; }
+        .controls button { min-height: 44px; }
+      }
     </style>
   </head>
   <body>
-    <canvas aria-label="GNM head lip sync"></canvas>
-    <header>GNM Lip Sync <output id="fps"></output></header>
+    <canvas role="img" aria-label="GNM head lip sync"></canvas>
+    <header>GNM Lip Sync <output id="fps" aria-live="off"></output></header>
     <div class="controls">
-      <button data-mode="words">Play with its words</button>
-      <button data-mode="sound">Play on the sound alone</button>
+      <button type="button" data-mode="words" disabled>Play with its words</button>
+      <button type="button" data-mode="sound" disabled>Play on the sound alone</button>
       <output id="sound" aria-live="off">–</output>
       <output id="status" aria-live="polite">Loading…</output>
     </div>
