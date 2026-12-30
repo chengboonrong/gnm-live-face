@@ -46,8 +46,9 @@ mix. Neither the film build nor the browser loads it automatically.
 | 1326 | 22.10 | First new head, a dry clay tap |
 | 1560 | 26.00 | Custom head, a heavier press |
 
-These are the `LOOKS` cuts in `web/src/film.ts`. Each contact settles about
-95 ms later with the scale bounce. The score carries the intervening heads.
+These are the `LOOKS` cuts in `web/src/film.ts`. A second, softer grain follows
+about 95 ms later, at the low point of the scale bounce. The score carries the
+intervening heads.
 All effects are original filtered noise and short grains, with no recordings
 or music. Check the wordless interval again if changing the narration or edit.
 
