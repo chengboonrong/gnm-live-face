@@ -29,3 +29,34 @@ This was made on one Mac and has not been packaged for others. It needs macOS (f
 7. `python film/film.py` writes `out/film/gnm-live-face.mp4`.
 
 The score is synthesised in `film.py`; it uses no recordings.
+
+## Optional effects for the changes of look
+
+Import [looks.flac](looks.flac) at frame 0 of the **finished edit**, at unity gain.
+It is a separate stereo effects track at 48 kHz, including the silent space for
+the 9.3 s live insert (3,597 frames total at 60 fps). Mute it for the original
+mix. Neither the film build nor the browser loads it automatically.
+
+| Frame (from 0) | Seconds | Action and sound |
+|---:|---:|---|
+| 1170 | 19.50 | Bob, a short brush |
+| 1209 | 20.15 | Bun, two tight twists |
+| 1248 | 20.80 | Afro, a soft puff |
+| 1287 | 21.45 | Long waves, a trailing second brush |
+| 1326 | 22.10 | First new head, a dry clay tap |
+| 1560 | 26.00 | Custom head, a heavier press |
+
+These are the `LOOKS` cuts in `web/src/film.ts`. Each contact settles about
+95 ms later with the scale bounce. The score carries the intervening heads.
+All effects are original filtered noise and short grains, with no recordings
+or music. Check the wordless interval again if changing the narration or edit.
+
+To audition with an existing stereo premix, run this from the repository root.
+Summed peaks can exceed 0 dBFS. Keep the result in floating point and remeasure
+loudness before applying the gain and limiter from `film.py` for delivery.
+
+```sh
+ffmpeg -n -i out/film/mix.wav -i film/looks.flac \
+  -filter_complex 'amix=inputs=2:duration=first:normalize=0' \
+  -c:a pcm_f32le out/film/mix-with-looks.wav
+```
